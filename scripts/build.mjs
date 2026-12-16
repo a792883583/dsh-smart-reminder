@@ -1,4 +1,5 @@
 import { build } from 'esbuild'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -60,4 +61,6 @@ await Promise.all([
   }),
 ])
 
-console.log('✅ build done: lib/index.js + lib/client.js')
+execFileSync(process.execPath, [`${root}/node_modules/typescript/bin/tsc`, '-p', `${root}/tsconfig.build.json`], { stdio: 'inherit' })
+
+console.log('✅ build done: lib/index.js + lib/client.js + lib/types')

@@ -4,12 +4,17 @@
  * @module dsh-smart-reminder/host/tools
  */
 
-import type { Context } from '@deepseek-ai/cordis'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { ReminderStore } from './store.ts'
 
-export function registerReminderTools(ctx: Context, store: ReminderStore): () => void {
-  const tools = (ctx as any).tools
+export type ReminderToolsStore = Pick<ReminderStore, 'add' | 'getAll' | 'delete' | 'toggleComplete' | 'snooze'>
+
+export interface ReminderToolDeps {
+  tools?: { register(definition: ToolDefinition): () => void }
+}
+
+export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderToolsStore): () => void {
+  const tools = ctx.tools
   if (!tools) return () => {}
 
   // 1. set_reminder 工具

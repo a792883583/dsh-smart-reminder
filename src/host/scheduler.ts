@@ -7,19 +7,55 @@
  * @module dsh-smart-reminder/host/scheduler
  */
 
-import type { Context } from '@deepseek-ai/cordis'
 import type { ReminderItem } from '../core/types.ts'
-import { sendSystemNotification } from './notifier.ts'
+import { sendSystemNotification, type NotificationOptions } from './notifier.ts'
 import { ReminderStore } from './store.ts'
+
+export interface ReminderSchedulerContext {
+  tools?: unknown
+}
+
+export interface ReminderSchedulerOptions {
+  now?: () => number
+  notify?: (options: NotificationOptions) => Promise<unknown> | void
+}
+
+interface ToolLookup {
+  get(name: string): unknown
+}
+
+interface ExecutableTool {
+  execute(args: Record<string, unknown>): unknown
+}
+
+function isToolLookup(value: unknown): value is ToolLookup {
+  return typeof value === 'object' && value !== null && 'get' in value && typeof value.get === 'function'
+}
+
+function isExecutableTool(value: unknown): value is ExecutableTool {
+  return typeof value === 'object' && value !== null && 'execute' in value && typeof value.execute === 'function'
+}
+
+function getExecutableTool(tools: unknown, name: string): ExecutableTool | undefined {
+  if (!isToolLookup(tools)) return undefined
+  const tool = tools.get(name)
+  return isExecutableTool(tool) ? tool : undefined
+}
 
 export class ReminderScheduler {
   private timer: NodeJS.Timeout | null = null
   private running = false
+  private readonly now: () => number
+  private readonly notify: (options: NotificationOptions) => Promise<unknown> | void
 
   constructor(
-    private readonly ctx: Context,
+    private readonly ctx: ReminderSchedulerContext,
     private readonly store: ReminderStore,
-  ) {}
+    options: ReminderSchedulerOptions = {},
+  ) {
+    this.now = options.now ?? Date.now
+    this.notify = options.notify ?? sendSystemNotification
+  }
 
   start(): void {
     if (this.running) return
@@ -44,27 +80,28 @@ export class ReminderScheduler {
   }
 
   /** 关机或离线期间的漏发汇总提醒 */
-  private async checkMissedCatchup(): Promise<void> {
-    const missed = this.store.getMissedCatchup()
+  async checkMissedCatchup(): Promise<void> {
+    const now = this.now()
+    const missed = this.store.getMissedCatchup(now)
     if (missed.length === 0) return
 
     console.log('[dsh-smart-reminder] found missed reminders during offline:', missed.length)
     for (const item of missed) {
       this.store.update(item.id, {
         isMissedCatchup: true,
-        triggeredAt: Date.now(),
+        triggeredAt: now,
       })
     }
 
     const titles = missed.map((m) => m.title).join('\n')
-    void sendSystemNotification({
+    void this.notify({
       title: `⚠️ ${missed.length} 项离线错过的待办`,
       message: titles,
     })
   }
 
-  private async checkDue(): Promise<void> {
-    const now = Date.now()
+  async checkDue(): Promise<void> {
+    const now = this.now()
     const dueList = this.store.getPendingDue(now)
     if (dueList.length === 0) return
 
@@ -76,7 +113,7 @@ export class ReminderScheduler {
 
       // 1. 发送极简系统通知 (方案 B：大字直接是事项内容，无冗余副标题)
       if (item.notifySystem !== false) {
-        void sendSystemNotification({
+        void this.notify({
           title: item.title,
           message: item.description ? item.description : ' ',
         })
@@ -96,18 +133,15 @@ export class ReminderScheduler {
 
   private async pushToPlatform(item: ReminderItem): Promise<void> {
     try {
-      const tools = (this.ctx as any).tools
-      if (tools && typeof tools.get === 'function') {
-        const sendTool = tools.get('send_chat_message')
-        if (sendTool && typeof sendTool.execute === 'function') {
-          await sendTool.execute({
-            platform: item.pushPlatform,
-            target: item.pushTarget,
-            title: `⏰ ${item.title}`,
-            message: `**【定时提醒】**\n\n📌 **${item.title}**${item.description ? `\n📝 ${item.description}` : ''}`,
-          })
-          console.log('[dsh-smart-reminder] pushed reminder to platform', item.pushPlatform, item.pushTarget)
-        }
+      const sendTool = getExecutableTool(this.ctx.tools, 'send_chat_message')
+      if (sendTool) {
+        await sendTool.execute({
+          platform: item.pushPlatform,
+          target: item.pushTarget,
+          title: `⏰ ${item.title}`,
+          message: `**【定时提醒】**\n\n📌 **${item.title}**${item.description ? `\n📝 ${item.description}` : ''}`,
+        })
+        console.log('[dsh-smart-reminder] pushed reminder to platform', item.pushPlatform, item.pushTarget)
       }
     } catch (e) {
       console.warn('[dsh-smart-reminder] push to platform failed', e)

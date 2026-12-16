@@ -56,6 +56,17 @@ Universal calendar reminder, lunar calendar dashboard, and to-do checklist plugi
 - `snooze_reminder(id, minutes?)`: Postpone reminders.
 - `cancel_reminder(id)`: Cancel and remove reminders.
 
+## Development & tests
+
+```sh
+npm ci
+npm run typecheck
+npm test
+```
+
+`npm test` builds first (including the `lib/types` declarations), then runs 83 tests with Node's built-in test runner: quick-parser, lunar calendar / holidays, iCal, ReminderStore, routes (fake webServer + fake notify), the 5 agent tools, scheduler due / catch-up, client api and i18n, package exports + bundle smoke. Tests use a temp dir and a fixed `TZ=Asia/Shanghai`; real reminder data is never touched. CI: `.github/workflows/test.yml`.
+
+
 ## License
 
 MIT

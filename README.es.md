@@ -56,6 +56,17 @@ Plugin universal de recordatorios inteligentes, calendario lunar y lista de tare
 - `snooze_reminder(id, minutes?)`: Posponer recordatorios.
 - `cancel_reminder(id)`: Cancelar y eliminar recordatorios.
 
+## Desarrollo y pruebas
+
+```sh
+npm ci
+npm run typecheck
+npm test
+```
+
+`npm test` construye primero (incluidos los tipos en `lib/types`) y luego ejecuta 83 tests con el runner de Node: quick-parser, calendario lunar / festivos, iCal, ReminderStore, rutas (webServer y notify falsos), los 5 tools de agente, scheduler (vencimientos y recuperación), api/i18n del cliente, y smoke de package exports + bundles. Los tests usan un directorio temporal y fijan `TZ=Asia/Shanghai`; no tocan datos reales. CI: `.github/workflows/test.yml`.
+
+
 ## Licencia
 
 MIT

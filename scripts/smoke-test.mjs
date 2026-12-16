@@ -1,81 +1,80 @@
-/**
- * dsh-smart-reminder 冒烟测试套件
- */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import vm from 'node:vm'
 
-import { getLunarInfo } from '../src/core/lunar.ts'
-import { generateIcalString } from '../src/core/ical.ts'
-import { ReminderStore } from '../src/host/store.ts'
-import { unlinkSync, existsSync } from 'node:fs'
+const root = fileURLToPath(new URL('..', import.meta.url))
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8'))
 
-let failures = 0
-function check(label, condition) {
-  if (condition) console.log(`  ✅ ${label}`)
-  else {
-    console.error(`  ❌ ${label}`)
-    failures += 1
+test('package exports 完整且所有目标文件存在', () => {
+  assert.deepEqual(Object.keys(pkg.exports).sort(), ['.', './client', './package.json'])
+  assert.equal('./' + pkg.main, pkg.exports['.'].default)
+  assert.ok(pkg.files.includes('lib'))
+
+  for (const [key, entry] of Object.entries(pkg.exports)) {
+    if (typeof entry === 'string') {
+      assert.ok(existsSync(join(root, entry)), `${key} 目标不存在: ${entry}`)
+      continue
+    }
+    assert.ok(entry.default, `${key} 缺少 default`)
+    assert.ok(existsSync(join(root, entry.default)), `${key} default 目标不存在: ${entry.default}`)
+    if (key !== './package.json') {
+      assert.ok(entry.types, `${key} 缺少 types`)
+      assert.ok(existsSync(join(root, entry.types)), `${key} types 目标不存在: ${entry.types}`)
+    }
   }
-}
 
-console.log('=== [1] 农历与法定节假日计算测试 ===')
-const spring2026 = getLunarInfo(2026, 2, 17)
-console.log('2026-02-17 农历:', spring2026.lunarMonthStr + spring2026.lunarDayStr, '| 节日:', spring2026.festivalOrDay)
-check('农历春节计算正确', spring2026.festivalOrDay.includes('春节') || spring2026.lunarDay === 1)
-
-const nationalDay = getLunarInfo(2026, 10, 1)
-console.log('2026-10-01 公历节日:', nationalDay.festivalOrDay)
-check('国庆节识别正确', nationalDay.festivalOrDay === '国庆节')
-
-console.log('\n=== [2] 提醒事项存储、Checklist 与 Snooze 测试 ===')
-const testDbPath = '/tmp/test_reminders.json'
-if (existsSync(testDbPath)) unlinkSync(testDbPath)
-
-const store = new ReminderStore(testDbPath)
-const item1 = store.add({
-  title: '开周会',
-  description: '讨论 Q3 目标',
-  dueAt: Date.now() + 60_000,
-  dueTimeStr: '2026-09-01 16:30',
-  notifySystem: true,
-  repeat: 'none',
+  assert.ok(existsSync(join(root, pkg.dsh.bundle.patch)), 'cordis patch 不存在')
+  assert.ok(existsSync(join(root, 'lib/index.js.map')))
+  assert.ok(existsSync(join(root, 'lib/client.js.map')))
 })
-check('提醒添加成功', store.getAll().length === 1 && store.get(item1.id)?.title === '开周会')
 
-store.update(item1.id, { title: '开月会' })
-check('提醒更新成功', store.get(item1.id)?.title === '开月会')
+test('Node 可按包名解析 exports 子路径', () => {
+  assert.equal(fileURLToPath(import.meta.resolve('dsh-smart-reminder')), join(root, 'lib/index.js'))
+  assert.equal(fileURLToPath(import.meta.resolve('dsh-smart-reminder/client')), join(root, 'lib/client.js'))
+  assert.equal(fileURLToPath(import.meta.resolve('dsh-smart-reminder/package.json')), join(root, 'package.json'))
 
-const completed = store.toggleComplete(item1.id)
-check('Checklist 打勾完成', completed?.status === 'completed' && completed.completedAt !== undefined)
-const restored = store.toggleComplete(item1.id)
-check('Checklist 可恢复待办', restored?.status === 'pending')
-
-const snoozed = store.snooze(item1.id, 15)
-check('Snooze 推迟 15 分钟', snoozed?.status === 'pending' && snoozed.snoozeCount === 1 && snoozed.dueAt > Date.now())
-
-console.log('\n=== [3] 离线补发与 iCal 导出测试 ===')
-const missed = store.add({
-  title: '错过的提醒',
-  dueAt: Date.now() - 10 * 60_000,
-  dueTimeStr: '2026-09-01 10:00',
-  notifySystem: true,
-  repeat: 'none',
+  const require = createRequire(import.meta.url)
+  assert.equal(require.resolve('dsh-smart-reminder'), join(root, 'lib/index.js'))
 })
-check('离线错过事项被检测', store.getMissedCatchup().some((item) => item.id === missed.id))
 
-const weekly = store.add({
-  title: '周报',
-  dueAt: Date.now() + 3_600_000,
-  dueTimeStr: '2026-09-04 17:00',
-  notifySystem: true,
-  repeat: 'weekly',
+test('宿主构建产物可被 Node 导入并暴露插件入口', async () => {
+  const mod = await import('dsh-smart-reminder')
+  assert.equal(mod.name, 'dsh-smart-reminder')
+  assert.deepEqual(mod.inject, ['webServer', 'tools'])
+  assert.equal(typeof mod.apply, 'function')
+  assert.equal(mod.default.name, mod.name)
+  assert.equal(typeof mod.default.apply, 'function')
 })
-const ics = generateIcalString(store.getAll())
-check('iCal 基础日历格式正确', ics.includes('BEGIN:VCALENDAR') && ics.includes('END:VCALENDAR'))
-check('iCal 包含循环规则', ics.includes('RRULE:FREQ=WEEKLY'))
-check('iCal 包含闹钟规则', ics.includes('BEGIN:VALARM'))
 
-store.delete(item1.id)
-check('提醒删除成功', store.get(item1.id) === undefined)
+test('客户端构建产物可通过 ModuleLoader 装载并暴露 apply/inject', () => {
+  const clientPath = join(root, 'lib/client.js')
+  let loaded
+  const sandbox = {
+    window: {
+      __ModuleLoader__: {
+        load(definition) { loaded = definition },
+      },
+    },
+    console,
+  }
+  vm.runInNewContext(readFileSync(clientPath, 'utf-8'), sandbox, { filename: clientPath })
 
-if (existsSync(testDbPath)) unlinkSync(testDbPath)
-console.log(failures === 0 ? '\n🎉 全部通过' : `\n💥 ${failures} 项失败`)
-process.exit(failures === 0 ? 0 : 1)
+  assert.ok(loaded)
+  assert.equal(loaded.id, 'dsh-smart-reminder')
+  assert.equal(typeof loaded.factory, 'function')
+
+  const stub = new Proxy(function () {}, {
+    get(_target, key) {
+      if (key === '__esModule') return true
+      if (key === 'then') return undefined
+      return () => null
+    },
+  })
+  const clientExports = loaded.factory(() => stub)
+  assert.equal(typeof clientExports.apply, 'function')
+  assert.deepEqual(Array.from(clientExports.inject), ['locale'])
+})

@@ -2,6 +2,18 @@
 
 本文件记录 `dsh-smart-reminder` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [0.1.30] - 2026-12-16
+
+### Added
+
+- 测试从 1 个 smoke 扩到 83 个（Node 内置 test runner）：quick-parser、lunar、ical、store、routes、tools、scheduler、client api / i18n 与 bundle 冒烟；`npm test` 一键先构建再测。
+- 构建补生成 `lib/types` 声明（`tsconfig.build.json`），修复 package exports 的 types 目标缺失。
+- README 三语新增「开发与测试」；新增 `.github/workflows/test.yml`（pnpm + Node 22）。
+
+### Changed
+
+- host 路由 / 工具 / scheduler 改为结构化依赖类型，支持注入 `now` / `notify`，去掉 `ctx as any`。默认行为不变。
+
 ## [0.1.29] - 2026-09-17
 
 ### Fixed

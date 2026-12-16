@@ -4,31 +4,57 @@
  * @module dsh-smart-reminder/host/routes
  */
 
-import type { Context } from '@deepseek-ai/cordis'
 import type { ReminderStore } from './store.ts'
-import { sendSystemNotification } from './notifier.ts'
+import { sendSystemNotification, type NotificationOptions } from './notifier.ts'
 import { generateIcalString } from '../core/ical.ts'
 
-export function registerReminderRoutes(ctx: Context, store: ReminderStore): () => void {
-  const server = (ctx as any).webServer
+export interface ReminderRequestLike {
+  on(event: 'data', listener: (chunk: Buffer) => void): unknown
+  on(event: 'end', listener: () => void): unknown
+}
+
+export interface ReminderResponseLike {
+  writeHead(status: number, headers?: Record<string, string>): unknown
+  end(body?: string): unknown
+}
+
+export interface ReminderRouteDeps {
+  webServer?: {
+    register(route: {
+      kind: 'exact'
+      path: string
+      handler: (req: ReminderRequestLike, res: ReminderResponseLike) => void | Promise<void>
+    }): () => void
+  }
+  tools?: { get(name: string): unknown }
+}
+
+export interface ReminderRouteOptions {
+  notify?: (options: NotificationOptions) => Promise<boolean>
+}
+
+export function registerReminderRoutes(
+  ctx: ReminderRouteDeps,
+  store: ReminderStore,
+  options: ReminderRouteOptions = {},
+): () => void {
+  const server = ctx.webServer
   if (!server) return () => {}
+  const notify = options.notify ?? sendSystemNotification
 
   // 1. 获取环境能力状态（是否已安装并连接消息网关）
   const d0 = server.register({
     kind: 'exact',
     path: '/api/reminders/gateway-status',
-    handler: async (_req: any, res: any) => {
+    handler: async (_req, res) => {
       let hasGateway = false
       let platforms: string[] = []
 
       try {
-        const tools = (ctx as any).tools
-        if (tools && typeof tools.get === 'function') {
-          const sendTool = tools.get('send_chat_message')
-          if (sendTool) {
-            hasGateway = true
-            platforms = ['wecom-aibot', 'telegram', 'discord', 'email']
-          }
+        const sendTool = ctx.tools?.get('send_chat_message')
+        if (sendTool) {
+          hasGateway = true
+          platforms = ['wecom-aibot', 'telegram', 'discord', 'email']
         }
       } catch {}
 
@@ -41,7 +67,7 @@ export function registerReminderRoutes(ctx: Context, store: ReminderStore): () =
   const d1 = server.register({
     kind: 'exact',
     path: '/api/reminders/list',
-    handler: async (_req: any, res: any) => {
+    handler: async (_req, res) => {
       const items = store.getAll()
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
       res.end(JSON.stringify({ ok: true, items }))
@@ -52,7 +78,7 @@ export function registerReminderRoutes(ctx: Context, store: ReminderStore): () =
   const d2 = server.register({
     kind: 'exact',
     path: '/api/reminders/save',
-    handler: async (req: any, res: any) => {
+    handler: async (req, res) => {
       try {
         let bodyStr = ''
         req.on('data', (c: Buffer) => { bodyStr += c.toString('utf-8') })
@@ -73,12 +99,12 @@ export function registerReminderRoutes(ctx: Context, store: ReminderStore): () =
             }
             res.writeHead(200, { 'content-type': 'application/json' })
             res.end(JSON.stringify({ ok: true, item: saved }))
-          } catch (e: any) {
+          } catch (e) {
             res.writeHead(500, { 'content-type': 'application/json' })
             res.end(JSON.stringify({ ok: false, error: String(e) }))
           }
         })
-      } catch (e: any) {
+      } catch (e) {
         res.writeHead(500, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ ok: false, error: String(e) }))
       }
@@ -89,7 +115,7 @@ export function registerReminderRoutes(ctx: Context, store: ReminderStore): () =
   const d3 = server.register({
     kind: 'exact',
     path: '/api/reminders/toggle-complete',
-    handler: async (req: any, res: any) => {
+    handler: async (req, res) => {
       try {
         let bodyStr = ''
         req.on('data', (c: Buffer) => { bodyStr += c.toString('utf-8') })
@@ -104,7 +130,7 @@ export function registerReminderRoutes(ctx: Context, store: ReminderStore): () =
           res.writeHead(200, { 'content-type': 'application/json' })
           res.end(JSON.stringify({ ok: !!item, item }))
         })
-      } catch (e: any) {
+      } catch (e) {
         res.writeHead(500, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ ok: false, error: String(e) }))
       }
@@ -115,7 +141,7 @@ export function registerReminderRoutes(ctx: Context, store: ReminderStore): () =
   const d4 = server.register({
     kind: 'exact',
     path: '/api/reminders/snooze',
-    handler: async (req: any, res: any) => {
+    handler: async (req, res) => {
       try {
         let bodyStr = ''
         req.on('data', (c: Buffer) => { bodyStr += c.toString('utf-8') })
@@ -131,7 +157,7 @@ export function registerReminderRoutes(ctx: Context, store: ReminderStore): () =
           res.writeHead(200, { 'content-type': 'application/json' })
           res.end(JSON.stringify({ ok: !!item, item }))
         })
-      } catch (e: any) {
+      } catch (e) {
         res.writeHead(500, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ ok: false, error: String(e) }))
       }
@@ -142,7 +168,7 @@ export function registerReminderRoutes(ctx: Context, store: ReminderStore): () =
   const d5 = server.register({
     kind: 'exact',
     path: '/api/reminders/delete',
-    handler: async (req: any, res: any) => {
+    handler: async (req, res) => {
       try {
         let bodyStr = ''
         req.on('data', (c: Buffer) => { bodyStr += c.toString('utf-8') })
@@ -157,12 +183,12 @@ export function registerReminderRoutes(ctx: Context, store: ReminderStore): () =
             const success = store.delete(body.id)
             res.writeHead(200, { 'content-type': 'application/json' })
             res.end(JSON.stringify({ ok: true, deleted: success }))
-          } catch (e: any) {
+          } catch (e) {
             res.writeHead(500, { 'content-type': 'application/json' })
             res.end(JSON.stringify({ ok: false, error: String(e) }))
           }
         })
-      } catch (e: any) {
+      } catch (e) {
         res.writeHead(500, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ ok: false, error: String(e) }))
       }
@@ -173,7 +199,7 @@ export function registerReminderRoutes(ctx: Context, store: ReminderStore): () =
   const d6 = server.register({
     kind: 'exact',
     path: '/api/reminders/export.ics',
-    handler: async (_req: any, res: any) => {
+    handler: async (_req, res) => {
       const items = store.getAll()
       const ics = generateIcalString(items)
       res.writeHead(200, {
@@ -188,8 +214,8 @@ export function registerReminderRoutes(ctx: Context, store: ReminderStore): () =
   const d7 = server.register({
     kind: 'exact',
     path: '/api/reminders/test-notify',
-    handler: async (_req: any, res: any) => {
-      const ok = await sendSystemNotification({
+    handler: async (_req, res) => {
+      const ok = await notify({
         title: '⏰ DSH 智能提醒',
         message: '📌 事项： 开研发周会',
       })
