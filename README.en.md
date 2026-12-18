@@ -40,7 +40,7 @@ Universal calendar reminder, lunar calendar dashboard, and to-do checklist plugi
    - Postpone tasks by `+15m` or `+1h` with one tap.
    - Deletion includes a 5-second Undo toast to prevent accidental actions.
 9. **Offline Missed Reminder Catch-up**:
-   - Detects due tasks that occurred while offline or asleep and presents a catch-up banner.
+   - Detects overdue tasks **immediately at startup** after sleep or shutdown, presents a catch-up banner with one-click "complete all"; caught-up items are not notified again individually.
 10. **RFC 5545 iCal (.ics) Calendar Export**:
     - Export standard `.ics` calendar files directly compatible with Apple Calendar, Google Calendar, and Outlook.
 11. **Full Keyboard Navigation**:
@@ -64,7 +64,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` builds first (including the `lib/types` declarations), then runs 83 tests with Node's built-in test runner: quick-parser, lunar calendar / holidays, iCal, ReminderStore, routes (fake webServer + fake notify), the 5 agent tools, scheduler due / catch-up, client api and i18n, package exports + bundle smoke. Tests use a temp dir and a fixed `TZ=Asia/Shanghai`; real reminder data is never touched. CI: `.github/workflows/test.yml`.
+`npm test` builds first (including the `lib/types` declarations), then runs 84 tests with Node's built-in test runner: quick-parser, lunar calendar / holidays, iCal, ReminderStore, routes (fake webServer + fake notify), the 5 agent tools, scheduler due / catch-up, client api and i18n, package exports + bundle smoke. Tests use a temp dir and a fixed `TZ=Asia/Shanghai`; real reminder data is never touched. CI: `.github/workflows/test.yml`.
 
 
 ## License

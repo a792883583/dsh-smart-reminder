@@ -2,6 +2,13 @@
 
 本文件记录 `dsh-smart-reminder` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [0.1.31] - 2026-12-18
+
+### Fixed
+
+- **离线漏发补发（Catch-up）实际不生效**：`start()` 用 3 秒计时器做补发，但 2 秒的轮询先把过期项逐个标成 done，补发检测永远找不到漏发项。现在启动时立即补发；补发后的项目标为 done，不再被轮询逐条重复通知（仍保留汇总横幅，点「全部完成」照常生成下一周期）。
+- 新增回归测试（共 84 个测试，覆盖 start 顺序 / 不重复通知）。
+
 ## [0.1.30] - 2026-12-16
 
 ### Added

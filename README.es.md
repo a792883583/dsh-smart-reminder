@@ -40,7 +40,7 @@ Plugin universal de recordatorios inteligentes, calendario lunar y lista de tare
    - Botones rápidos `+15m` y `+1h` para posponer avisos.
    - Deshacer en 5 segundos tras eliminar un recordatorio para evitar pérdidas accidentales.
 9. **Recuperación de Recordatorios Perdidos (Catch-up)**:
-   - Detección de recordatorios vencidos durante el modo reposo o desconexión.
+   - Detecta los recordatorios vencidos **inmediatamente al arrancar** tras reposo o apagado, con banner de recuperación y «completar todos» en un clic; los elementos recuperados ya no se notifican de nuevo uno por uno.
 10. **Exportación Estándar iCal (.ics)**:
     - Descarga en formato `.ics` compatible directamente con Apple Calendar, Google Calendar y Outlook.
 11. **Atajos de Teclado**:
@@ -64,7 +64,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` construye primero (incluidos los tipos en `lib/types`) y luego ejecuta 83 tests con el runner de Node: quick-parser, calendario lunar / festivos, iCal, ReminderStore, rutas (webServer y notify falsos), los 5 tools de agente, scheduler (vencimientos y recuperación), api/i18n del cliente, y smoke de package exports + bundles. Los tests usan un directorio temporal y fijan `TZ=Asia/Shanghai`; no tocan datos reales. CI: `.github/workflows/test.yml`.
+`npm test` construye primero (incluidos los tipos en `lib/types`) y luego ejecuta 84 tests con el runner de Node: quick-parser, calendario lunar / festivos, iCal, ReminderStore, rutas (webServer y notify falsos), los 5 tools de agente, scheduler (vencimientos y recuperación), api/i18n del cliente, y smoke de package exports + bundles. Los tests usan un directorio temporal y fijan `TZ=Asia/Shanghai`; no tocan datos reales. CI: `.github/workflows/test.yml`.
 
 
 ## Licencia

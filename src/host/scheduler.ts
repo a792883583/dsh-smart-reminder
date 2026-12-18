@@ -61,10 +61,10 @@ export class ReminderScheduler {
     if (this.running) return
     this.running = true
 
-    // 1. 启动时执行一次离线漏掉事项补发检测 (Catch-up)
-    setTimeout(() => void this.checkMissedCatchup(), 3000)
+    // 离线补发必须同步先做：2 秒轮询会把过期 pending 标成 done，3 秒的计时器就再也找不到漏发项。
+    void this.checkMissedCatchup()
 
-    // 2. 每 2 秒秒级高精轮询检查到期提醒
+    // 每 2 秒秒级高精轮询检查到期提醒
     this.timer = setInterval(() => {
       void this.checkDue()
     }, 2000)
@@ -88,6 +88,7 @@ export class ReminderScheduler {
     console.log('[dsh-smart-reminder] found missed reminders during offline:', missed.length)
     for (const item of missed) {
       this.store.update(item.id, {
+        status: 'done',
         isMissedCatchup: true,
         triggeredAt: now,
       })

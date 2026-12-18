@@ -215,13 +215,45 @@ test('checkMissedCatchup 汇总并标记窗口内漏发事项', async (t) => {
     const updated = env.store.get(item.id)
     assert.equal(updated?.isMissedCatchup, true)
     assert.equal(updated?.triggeredAt, now)
-    assert.equal(updated?.status, 'pending')
+    assert.equal(updated?.status, 'done')
   }
   assert.equal(env.store.get(old.id)?.isMissedCatchup, undefined)
   assert.equal(env.store.get(future.id)?.isMissedCatchup, undefined)
 
   await scheduler.checkMissedCatchup()
   assert.equal(notifications.length, 1)
+
+  // 补发过的条目不能再被 2 秒轮询逐条通知一次（49 小时前的 old 不在 48 小时补发窗口，仍会单独触发）。
+  await scheduler.checkDue()
+  assert.equal(notifications.some((n) => n.title === '错过 A' || n.title === '错过 B'), false)
+  for (const item of [first, second]) assert.equal(env.store.get(item.id)?.status, 'done')
+})
+
+test('start 先同步补发离线漏发，2 秒轮询不再逐条重复通知', (t) => {
+  const env = createEnv()
+  t.after(env.cleanup)
+  const now = new Date(2026, 8, 7, 8, 30, 0, 0).getTime()
+  const missed = env.store.add({
+    title: '离线错过', dueAt: now - 60_000, dueTimeStr: '2026-09-07 08:29', notifySystem: true,
+  })
+  const notifications: NotificationOptions[] = []
+  const scheduler = new ReminderScheduler({}, env.store, {
+    now: () => now,
+    notify: (options) => { notifications.push(options) },
+  })
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    scheduler.start()
+    assert.equal(notifications.length, 1)
+    assert.equal(notifications[0]?.title.includes('离线错过'), true)
+    assert.equal(env.store.get(missed.id)?.status, 'done')
+    assert.equal(env.store.get(missed.id)?.isMissedCatchup, true)
+    mock.timers.tick(4000)
+    assert.equal(notifications.length, 1)
+  } finally {
+    scheduler.stop()
+    mock.timers.reset()
+  }
 })
 
 test('start 每 2 秒轮询、重复 start 幂等、stop 后停止', async (t) => {
@@ -229,7 +261,7 @@ test('start 每 2 秒轮询、重复 start 幂等、stop 后停止', async (t) =
   t.after(env.cleanup)
   const now = new Date(2026, 8, 7, 8, 30, 0, 0).getTime()
   env.store.add({
-    title: '到点', dueAt: now - 1, dueTimeStr: '2026-09-07 08:29', notifySystem: true,
+    title: '到点', dueAt: now, dueTimeStr: '2026-09-07 08:30', notifySystem: true,
   })
 
   const notifications: NotificationOptions[] = []

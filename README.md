@@ -42,7 +42,7 @@ DSH Web GUI 通用智能提醒、农历日历看板与待办清单助手插件�
    - 事项卡片支持快捷一键 `+15m`、`+1h` 延后重新提醒。
    - 删除事项后底部提供 5 秒一键撤销（Undo），杜绝误触。
 9. **离线漏发补发（Catch-up）**：
-   - 电脑休眠/关机唤醒后自动检测逾期并弹出汇总横幅，支持一键全部完成。
+   - 电脑休眠/关机唤醒后**启动时立即**检测逾期并弹出汇总横幅，支持一键全部完成；补发过的条目不会再被轮询逐条重复通知。
 10. **标准 iCal (.ics) 日历导出**：
     - 一键下载 `.ics` 文件，可直接双击导入 Apple 日历、Google Calendar 与 Outlook。
 11. **全键盘快捷键**：
@@ -66,7 +66,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` 先构建（含 `lib/types` 声明），再用 Node 内置 test runner 跑 83 个测试：quick-parser、农历 / 节假日、iCal、ReminderStore、routes（假 webServer + 假 notify）、5 个 Agent 工具、scheduler 到期 / 补发、client api 与 i18n、package exports + bundle 冒烟。测试用临时目录 + 固定 `TZ=Asia/Shanghai`，不读写真实提醒数据。CI：`.github/workflows/test.yml`。
+`npm test` 先构建（含 `lib/types` 声明），再用 Node 内置 test runner 跑 84 个测试：quick-parser、农历 / 节假日、iCal、ReminderStore、routes（假 webServer + 假 notify）、5 个 Agent 工具、scheduler 到期 / 补发、client api 与 i18n、package exports + bundle 冒烟。测试用临时目录 + 固定 `TZ=Asia/Shanghai`，不读写真实提醒数据。CI：`.github/workflows/test.yml`。
 
 
 ## 开源协议
