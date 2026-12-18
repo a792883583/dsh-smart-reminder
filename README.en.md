@@ -50,8 +50,10 @@ Universal calendar reminder, lunar calendar dashboard, and to-do checklist plugi
 
 ## Agent Tools
 
-- `set_reminder(title, dueTime, description?, repeat?, pushPlatform?, pushTarget?)`: Schedule reminders.
-- `list_reminders(type?: "upcoming" | "history" | "all")`: Query reminders.
+AI can manage reminders in this plugin directly. The plugin registers `set_reminder / list_reminders / cancel_reminder / complete_reminder / snooze_reminder` and adds a system-prompt section identifying 「智能提醒日历」: when you say “remind me…”, “call me tomorrow at 9”, “show my reminders” or “cancel/snooze/complete that reminder”, the model uses these tools to write into the Smart Reminder Calendar instead of only replying or creating a system cron task by mistake.
+
+- `set_reminder(title, dueTime, description?, repeat?, pushPlatform?, pushTarget?)`: Create a reminder or recurring series in the Smart Reminder Calendar. `dueTime` prefers an explicit local time `YYYY-MM-DD HH:mm` (default Asia/Shanghai) and also accepts natural phrases such as `30分钟后`, `明早9点`, `tomorrow 3pm`. Unparseable or past times return a clear error instead of silently creating a wrong reminder.
+- `list_reminders(type?: "upcoming" | "history" | "all")`: Query upcoming or archived reminders; returns IDs for follow-up actions.
 - `complete_reminder(id)`: Mark tasks as completed or revert them.
 - `snooze_reminder(id, minutes?)`: Postpone reminders.
 - `cancel_reminder(id)`: Cancel and remove reminders.
@@ -64,7 +66,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` builds first (including the `lib/types` declarations), then runs 84 tests with Node's built-in test runner: quick-parser, lunar calendar / holidays, iCal, ReminderStore, routes (fake webServer + fake notify), the 5 agent tools, scheduler due / catch-up, client api and i18n, package exports + bundle smoke. Tests use a temp dir and a fixed `TZ=Asia/Shanghai`; real reminder data is never touched. CI: `.github/workflows/test.yml`.
+`npm test` builds first (including the `lib/types` declarations), then runs 88 tests with Node's built-in test runner: quick-parser, lunar calendar / holidays, iCal, ReminderStore, routes (fake webServer + fake notify), the 5 agent tools, scheduler due / catch-up, client api and i18n, package exports + bundle smoke. Tests use a temp dir and a fixed `TZ=Asia/Shanghai`; real reminder data is never touched. CI: `.github/workflows/test.yml`.
 
 
 ## License

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
-import { registerReminderTools, type ReminderToolDeps, type ReminderToolsStore } from './tools.ts'
+import { parseReminderDue, registerReminderTools, type ReminderToolDeps, type ReminderToolsStore } from './tools.ts'
 import type { ReminderItem } from '../core/types.ts'
 
 class FakeStore implements ReminderToolsStore {
@@ -92,7 +92,16 @@ function makeReminder(overrides: Partial<ReminderItem>): ReminderItem {
   }
 }
 
-function createToolHarness(store: FakeStore = new FakeStore()) {
+interface PromptStub {
+  section(input: { name: string; order: number; text: string }): unknown
+  getSectionOrder?: (name: string) => unknown
+}
+
+function createToolHarnessWithPrompt(systemPrompt: PromptStub) {
+  return createToolHarness(new FakeStore(), systemPrompt)
+}
+
+function createToolHarness(store: FakeStore = new FakeStore(), systemPrompt?: PromptStub) {
   const definitions = new Map<string, ToolDefinition>()
   const disposed: string[] = []
   const deps: ReminderToolDeps = {
@@ -105,6 +114,7 @@ function createToolHarness(store: FakeStore = new FakeStore()) {
         }
       },
     },
+    ...(systemPrompt === undefined ? {} : { get: (name: string) => name === 'systemPrompt' ? systemPrompt : undefined }),
   }
   const dispose = registerReminderTools(deps, store)
   return { definitions, disposed, dispose, store }
@@ -163,7 +173,7 @@ test('set_reminder 解析时间并写入 store', async (t) => {
   t.after(harness.dispose)
   const text = await runTool(harness.definitions, 'set_reminder', {
     title: ' 研发周会 ',
-    dueTime: '2026-09-01 16:30',
+    dueTime: '2029-09-01 16:30',
     description: '带资料',
     repeat: 'weekly',
     pushPlatform: 'wecom-aibot',
@@ -172,7 +182,7 @@ test('set_reminder 解析时间并写入 store', async (t) => {
 
   assert.equal(typeof text, 'string')
   assert.match(text, /研发周会/)
-  assert.match(text, /2026-09-01 16:30/)
+  assert.match(text, /2029-09-01 16:30/)
   assert.match(text, /rem_fake_1/)
   assert.match(text, /推送渠道：wecom-aibot \(u1\)/)
   assert.match(text, /循环：weekly/)
@@ -180,8 +190,8 @@ test('set_reminder 解析时间并写入 store', async (t) => {
   const added = harness.store.adds[0]
   assert.ok(added)
   assert.equal(added.title, '研发周会')
-  assert.equal(added.dueAt, new Date(2026, 8, 1, 16, 30).getTime())
-  assert.equal(added.dueTimeStr, '2026-09-01 16:30')
+  assert.equal(added.dueAt, new Date(2029, 8, 1, 16, 30).getTime())
+  assert.equal(added.dueTimeStr, '2029-09-01 16:30')
   assert.equal(added.description, '带资料')
   assert.equal(added.repeat, 'weekly')
   assert.equal(added.pushPlatform, 'wecom-aibot')
@@ -193,14 +203,14 @@ test('set_reminder 默认值、空标题与参数校验', async (t) => {
   const harness = createToolHarness()
   t.after(harness.dispose)
 
-  await runTool(harness.definitions, 'set_reminder', { title: '喝水', dueTime: '2026-09-02 10:00' })
+  await runTool(harness.definitions, 'set_reminder', { title: '喝水', dueTime: '2029-09-02 10:00' })
   const added = harness.store.adds[0]
   assert.ok(added)
   assert.equal(added.description, '')
   assert.equal(added.repeat, 'none')
   assert.equal(added.notifySystem, true)
 
-  const blank = await runTool(harness.definitions, 'set_reminder', { title: '   ', dueTime: '2026-09-02 10:00' })
+  const blank = await runTool(harness.definitions, 'set_reminder', { title: '   ', dueTime: '2029-09-02 10:00' })
   assert.equal(blank, '错误：标题 title 不能为空')
   assert.equal(harness.store.adds.length, 1)
 
@@ -210,20 +220,69 @@ test('set_reminder 默认值、空标题与参数校验', async (t) => {
   )
 })
 
-test('set_reminder 无法解析的时间回退到 10 分钟后', async (t) => {
+test('set_reminder 无法解析的时间明确报错且不创建（不再静默改成 10 分钟后）', async (t) => {
+  const harness = createToolHarness()
+  t.after(harness.dispose)
+  const text = await runTool(harness.definitions, 'set_reminder', { title: '相对时间', dueTime: '一个说不清的时间' })
+  assert.match(text, /^错误：无法识别提醒时间/)
+  assert.equal(harness.store.adds.length, 0)
+})
+
+test('set_reminder 支持自然语言相对时间与显式时区 ISO 时间', async (t) => {
   const harness = createToolHarness()
   t.after(harness.dispose)
   const before = Date.now()
-  await runTool(harness.definitions, 'set_reminder', { title: '相对时间', dueTime: '明天上午十点' })
+  const relText = await runTool(harness.definitions, 'set_reminder', { title: '看烤箱', dueTime: '30分钟后' })
   const after = Date.now()
+  assert.match(relText, /智能提醒日历/)
+  const relAdded = harness.store.adds[0]
+  assert.ok(relAdded)
+  assert.ok(relAdded.dueAt >= before + 30 * 60_000 && relAdded.dueAt <= after + 30 * 60_000)
+  assert.equal(relAdded.dueTimeStr, formatLocal(new Date(relAdded.dueAt)))
 
-  const added = harness.store.adds[0]
-  assert.ok(added)
-  assert.ok(added.dueAt >= before + 10 * 60_000)
-  assert.ok(added.dueAt <= after + 10 * 60_000)
-  assert.equal(added.dueTimeStr, formatLocal(new Date(added.dueAt)))
+  const isoText = await runTool(harness.definitions, 'set_reminder', { title: '跨时区会议', dueTime: '2029-09-01T08:30:00Z' })
+  assert.match(isoText, /2029-09-01/)
+  assert.equal(harness.store.adds[1]?.dueAt, Date.parse('2029-09-01T08:30:00Z'))
 })
 
+test('set_reminder 拒绝已过去的时间', async (t) => {
+  const harness = createToolHarness()
+  t.after(harness.dispose)
+  const text = await runTool(harness.definitions, 'set_reminder', { title: '过期', dueTime: '2020-01-01 09:00' })
+  assert.match(text, /必须晚于当前时间/)
+  assert.equal(harness.store.adds.length, 0)
+})
+
+test('parseReminderDue 解析显式本地时间/日期/ISO/自然语言，非法日期返回 null', () => {
+  const base = new Date(2026, 8, 7, 9, 0, 0)
+  assert.deepEqual(parseReminderDue('2029-09-01 16:30', base), { dueAt: new Date(2029, 8, 1, 16, 30).getTime(), dueTimeStr: '2029-09-01 16:30' })
+  assert.deepEqual(parseReminderDue('2029/9/1', base), { dueAt: new Date(2029, 8, 1, 9, 0).getTime(), dueTimeStr: '2029-09-01 09:00' })
+  assert.equal(parseReminderDue('2029-02-30 10:00', base), null)
+  assert.equal(parseReminderDue('', base), null)
+  assert.equal(parseReminderDue('随便一个时间', base), null)
+  const relative = parseReminderDue('30分钟后', base)
+  assert.equal(relative?.dueAt, base.getTime() + 30 * 60_000)
+  const iso = parseReminderDue('2029-09-01T08:30:00Z', base)
+  assert.equal(iso?.dueAt, Date.parse('2029-09-01T08:30:00Z'))
+})
+
+test('注册 systemPrompt guidance 并在 dispose 时释放', (t) => {
+  const sections: Array<{ name: string; order: number; text: string }> = []
+  let guidanceDisposed = false
+  const harness = createToolHarnessWithPrompt({
+    section(input) { sections.push(input); return () => { guidanceDisposed = true } },
+    getSectionOrder: () => 2500,
+  })
+  t.after(harness.dispose)
+  assert.equal(sections.length, 1)
+  assert.equal(sections[0]?.name, 'tool:dsh-smart-reminder')
+  assert.equal(sections[0]?.order, 2500)
+  assert.match(sections[0]?.text ?? '', /智能提醒日历/)
+  assert.match(sections[0]?.text ?? '', /set_reminder/)
+  assert.match(sections[0]?.text ?? '', /不要用 cron_panel_/)
+  harness.dispose()
+  assert.equal(guidanceDisposed, true)
+})
 test('list_reminders 过滤、排序并按状态显示标记', async (t) => {
   const harness = createToolHarness()
   t.after(harness.dispose)

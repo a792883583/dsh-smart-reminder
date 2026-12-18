@@ -2,6 +2,17 @@
 
 本文件记录 `dsh-smart-reminder` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [0.1.32] - 2026-12-18
+
+### Added
+
+- **AI 明确知道提醒属于「智能提醒日历」**：通过 `systemPrompt.section` 注册 `tool:dsh-smart-reminder` 定位说明，告诉模型用户说“提醒我…/到点叫我/明早提醒/查看取消推迟提醒”时应调用本插件的 `set_reminder / list_reminders / cancel_reminder / complete_reminder / snooze_reminder`，不要只口头答应或用 `cron_panel_*` 误建系统定时任务；5 个工具的 description 同步标明插件与日历归属。
+- 三语 README「Agent 工具列表」补充 AI 使用说明与时间格式说明；测试 84 → 88（新增 guidance 注册/释放、绝对/相对/ISO 时间与非法时间用例）。
+
+### Fixed
+
+- **`set_reminder` 传相对时间会被静默改成 10 分钟后**：原来只用 `Date.parse`，`30分钟后 / 明早9点` 等直接失败并回退到 `Date.now()+10min`。现在支持明确本地时间 `YYYY-MM-DD HH:mm`、带时区 ISO，以及复用 `parseQuickAdd` 解析中英西自然语言（必须确实识别到时间词）；无法解析或已过期直接返回错误且不写入，不再产生时间错误的提醒。
+- 创建成功的返回文案明确说明「已保存到智能提醒日历」并带实际时间与 ID。
 ## [0.1.31] - 2026-12-18
 
 ### Fixed

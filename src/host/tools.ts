@@ -6,21 +6,79 @@
 
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { ReminderStore } from './store.ts'
+import { parseQuickAdd } from '../core/quick-parser.ts'
 
 export type ReminderToolsStore = Pick<ReminderStore, 'add' | 'getAll' | 'delete' | 'toggleComplete' | 'snooze'>
 
 export interface ReminderToolDeps {
   tools?: { register(definition: ToolDefinition): () => void }
+  get?: (name: string) => unknown
+}
+
+interface SystemPromptLike {
+  section(input: { name: string; order: number; text: string }): unknown
+  getSectionOrder?: (name: string) => unknown
+}
+
+/** 模型可见的插件定位说明：明确「创建提醒」写进本插件的智能提醒日历，而不是只口头答应或误建系统定时任务。 */
+export const REMINDER_GUIDANCE = [
+  '## dsh-smart-reminder（「智能提醒日历」插件）',
+  '用户说“提醒我…”“到点叫我”“别让我忘了…”“明早/今晚/每天…提醒我…”“查看/取消/推迟提醒”“提醒做完了”时，提醒应创建在 dsh-smart-reminder 的「智能提醒日历」中（侧边栏日历入口 / 智能提醒日历弹窗）。',
+  '必须调用本插件注册的 set_reminder / list_reminders / cancel_reminder / complete_reminder / snooze_reminder 工具来操作；不要只口头答应，也不要用 cron_panel_*（那是系统定时任务）代替。只有用户明确要“定时任务 / 自动跑脚本 / 自动执行 AI”时才用 cron_panel_*；只有用户明确要求在对话里提醒且不需要进入提醒日历时才用内置 schedule_*。',
+  '调用 set_reminder 时：title 写清要做的事；dueTime 优先传明确的本地时间 YYYY-MM-DD HH:mm（按当前日期和用户时区计算“明天/今晚/下周一”等，默认 Asia/Shanghai）；时间不明确先向用户确认；repeat 按频率设为 none/daily/weekly/monthly；创建后用返回的实际时间和 id 向用户确认，并说明已加入「智能提醒日历」。',
+  '“我有哪些提醒”用 list_reminders；取消用 cancel_reminder（先用 list_reminders 取 id）；推迟用 snooze_reminder；完成打勾用 complete_reminder。',
+].join('\n')
+
+function formatLocalDateTime(date: Date): string {
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+/** 解析 set_reminder 的 dueTime：显式本地/带时区 ISO 优先，其余交给现有自然语言速记解析器（中英西）。 */
+export function parseReminderDue(input: string, now: Date = new Date()): { dueAt: number; dueTimeStr: string } | null {
+  const raw = input.trim()
+  if (raw === '') return null
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
+    const date = new Date(raw)
+    return Number.isNaN(date.getTime()) ? null : { dueAt: date.getTime(), dueTimeStr: formatLocalDateTime(date) }
+  }
+  const exact = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/)
+  if (exact !== null) {
+    const year = Number(exact[1]), month = Number(exact[2]), day = Number(exact[3])
+    const hour = exact[4] === undefined ? 9 : Number(exact[4])
+    const minute = exact[5] === undefined ? 0 : Number(exact[5])
+    const second = exact[6] === undefined ? 0 : Number(exact[6])
+    const date = new Date(year, month - 1, day, hour, minute, second)
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day || date.getHours() !== hour || date.getMinutes() !== minute) return null
+    return { dueAt: date.getTime(), dueTimeStr: formatLocalDateTime(date) }
+  }
+  const parsed = parseQuickAdd(raw, now)
+  // quick-parser 未命中时间时会默认给“明天 09:00”，这里必须确认确实识别到了时间词。
+  if (parsed.dueAt === null || parsed.dueTimeStr === null || parsed.matchedTimeText === undefined) return null
+  return { dueAt: parsed.dueAt, dueTimeStr: parsed.dueTimeStr }
 }
 
 export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderToolsStore): () => void {
   const tools = ctx.tools
   if (!tools) return () => {}
 
+  // 系统提示里的插件定位说明（旧 DSH 无 systemPrompt 时静默跳过）。
+  const guidanceDisposers: Array<() => void> = []
+  const systemPrompt = typeof ctx.get === 'function' ? (ctx.get('systemPrompt') as SystemPromptLike | undefined) : undefined
+  if (systemPrompt !== undefined && typeof systemPrompt.section === 'function') {
+    try {
+      const order = typeof systemPrompt.getSectionOrder === 'function' ? systemPrompt.getSectionOrder('TOOL_SCHEDULE') : undefined
+      const disposeGuidance = systemPrompt.section({ name: 'tool:dsh-smart-reminder', order: typeof order === 'number' ? order : 2500, text: REMINDER_GUIDANCE })
+      if (typeof disposeGuidance === 'function') guidanceDisposers.push(disposeGuidance as () => void)
+    } catch (error) {
+      console.warn('[dsh-smart-reminder] guidance registration failed', error)
+    }
+  }
+
   // 1. set_reminder 工具
   const disposeSet = tools.register(defineTool({
     name: 'set_reminder',
-    description: '设定一个未来定时提醒事项。支持指定提醒标题、到期时间、可选备注以及推送目标。到了指定时间系统将通过原生弹窗及指定平台（如企业微信）进行主动提醒。',
+    description: '在 DSH「智能提醒日历」(dsh-smart-reminder 插件) 中创建一个本机提醒/待办。用户说“提醒我…”“到点叫我”“别让我忘了”或要设置每天/每周/每月提醒时使用本工具；创建的提醒会立即出现在智能提醒日历里，并在到期时触发系统弹窗或推送。不要用它创建系统定时任务（那用 cron_panel_*）。',
     parameters: {
       title: {
         type: 'string',
@@ -30,7 +88,7 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
       dueTime: {
         type: 'string',
         required: true,
-        description: '目标提醒时间，支持 YYYY-MM-DD HH:mm 格式，或相对时间描述',
+        description: '目标提醒时间。优先传明确的本地时间 YYYY-MM-DD HH:mm（如 2026-12-19 09:00，默认 Asia/Shanghai）；也支持 30分钟后 / 明早9点 / 下周三下午3点 / tomorrow 3pm 等自然语言。',
       },
       description: {
         type: 'string',
@@ -66,22 +124,16 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
       const title = String(args.title || '').trim()
       if (!title) return '错误：标题 title 不能为空'
 
-      // 解析时间
-      let targetDate: Date
-      const parsed = Date.parse(args.dueTime.replace(/-/g, '/'))
-      if (!isNaN(parsed)) {
-        targetDate = new Date(parsed)
-      } else {
-        targetDate = new Date(Date.now() + 10 * 60 * 1000) // 默认 10 分钟后
+      const now = new Date()
+      const parsed = parseReminderDue(String(args.dueTime ?? ''), now)
+      if (parsed === null) {
+        return '错误：无法识别提醒时间 dueTime。请用明确的本地时间 YYYY-MM-DD HH:mm（例如 2026-12-19 09:00），或 30分钟后 / 明早9点 等说法。' 
       }
-
-      const dueAt = targetDate.getTime()
-      const y = targetDate.getFullYear()
-      const m = String(targetDate.getMonth() + 1).padStart(2, '0')
-      const d = String(targetDate.getDate()).padStart(2, '0')
-      const h = String(targetDate.getHours()).padStart(2, '0')
-      const min = String(targetDate.getMinutes()).padStart(2, '0')
-      const dueTimeStr = `${y}-${m}-${d} ${h}:${min}`
+      if (parsed.dueAt <= now.getTime()) {
+        return '错误：提醒时间必须晚于当前时间，请重新给出未来的 dueTime。'
+      }
+      const dueAt = parsed.dueAt
+      const dueTimeStr = parsed.dueTimeStr
 
       const item = store.add({
         title,
@@ -94,14 +146,14 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
         notifySystem: true,
       })
 
-      return `⏰ 提醒已成功设定！\n- 事项：${item.title}\n- 提醒时间：${item.dueTimeStr}\n- 系统弹窗：开启\n${item.pushPlatform ? `- 推送渠道：${item.pushPlatform} (${item.pushTarget || '当前会话'})\n` : ''}${item.repeat !== 'none' ? `- 循环：${item.repeat}\n` : ''}- 提醒 ID: ${item.id}`
+      return `⏰ 提醒已成功设定，已保存到「智能提醒日历」！\n- 事项：${item.title}\n- 提醒时间：${item.dueTimeStr}\n- 系统弹窗：开启\n${item.pushPlatform ? `- 推送渠道：${item.pushPlatform} (${item.pushTarget || '当前会话'})\n` : ''}${item.repeat !== 'none' ? `- 循环：${item.repeat}\n` : ''}- 提醒 ID: ${item.id}`
     },
   }))
 
   // 2. list_reminders 工具
   const disposeList = tools.register(defineTool({
     name: 'list_reminders',
-    description: '查看提醒事项列表。支持查询未来待触发的提醒（upcoming），或查询前几天已完成的历史归档提醒（history/all）。',
+    description: '查看 DSH「智能提醒日历」(dsh-smart-reminder) 中的提醒事项列表。支持未来待触发 upcoming（默认）、历史归档 history、全部 all；返回 ID 可用于取消/完成/推迟。',
     parameters: {
       type: {
         type: 'string',
@@ -143,7 +195,7 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
   // 3. cancel_reminder 工具
   const disposeCancel = tools.register(defineTool({
     name: 'cancel_reminder',
-    description: '根据提醒 ID 撤销/删除指定的定时提醒事项。',
+    description: '从 DSH「智能提醒日历」(dsh-smart-reminder) 中撤销/删除指定提醒（先 list_reminders 获取 ID）。',
     parameters: {
       id: {
         type: 'string',
@@ -165,7 +217,7 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
   // 4. complete_reminder 工具（打勾完成）
   const disposeComplete = tools.register(defineTool({
     name: 'complete_reminder',
-    description: '将指定提醒事项标记为已完成（Checklist 打勾）。',
+    description: '将 DSH「智能提醒日历」中的指定提醒标记为已完成（Checklist 打勾）；再次调用可恢复待办。',
     parameters: {
       id: {
         type: 'string',
@@ -188,7 +240,7 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
   // 5. snooze_reminder 工具（一键推迟）
   const disposeSnooze = tools.register(defineTool({
     name: 'snooze_reminder',
-    description: '推迟指定提醒事项，延后一定时间后再次提醒。',
+    description: '将 DSH「智能提醒日历」中的指定提醒推迟若干分钟，到新时间再次提醒。',
     parameters: {
       id: {
         type: 'string',
@@ -218,5 +270,8 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
     disposeCancel()
     disposeComplete()
     disposeSnooze()
+    for (const dispose of guidanceDisposers) {
+      try { dispose() } catch {}
+    }
   }
 }
