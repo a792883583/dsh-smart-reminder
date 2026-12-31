@@ -1,14 +1,15 @@
 /**
- * 注册智能体 Agent 工具：set_reminder, list_reminders, cancel_reminder。
+ * 注册智能体 Agent 工具：set/list/update/cancel/complete/snooze_reminder。
  * 允许在企微或任意会话中通过自然语言直接管理提醒。
  * @module dsh-smart-reminder/host/tools
  */
 
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { ReminderStore } from './store.ts'
+import type { ReminderItem } from '../core/types.ts'
 import { parseQuickAdd } from '../core/quick-parser.ts'
 
-export type ReminderToolsStore = Pick<ReminderStore, 'add' | 'getAll' | 'delete' | 'toggleComplete' | 'snooze'>
+export type ReminderToolsStore = Pick<ReminderStore, 'add' | 'getAll' | 'delete' | 'toggleComplete' | 'snooze' | 'update'>
 
 export interface ReminderToolDeps {
   tools?: { register(definition: ToolDefinition): () => void }
@@ -24,9 +25,9 @@ interface SystemPromptLike {
 export const REMINDER_GUIDANCE = [
   '## dsh-smart-reminder（「智能提醒日历」插件）',
   '用户说“提醒我…”“到点叫我”“别让我忘了…”“明早/今晚/每天…提醒我…”“查看/取消/推迟提醒”“提醒做完了”时，提醒应创建在 dsh-smart-reminder 的「智能提醒日历」中（侧边栏日历入口 / 智能提醒日历弹窗）。',
-  '必须调用本插件注册的 set_reminder / list_reminders / cancel_reminder / complete_reminder / snooze_reminder 工具来操作；不要只口头答应，也不要用 cron_panel_*（那是系统定时任务）代替。只有用户明确要“定时任务 / 自动跑脚本 / 自动执行 AI”时才用 cron_panel_*；只有用户明确要求在对话里提醒且不需要进入提醒日历时才用内置 schedule_*。',
+  '必须调用本插件注册的 set_reminder / list_reminders / update_reminder / cancel_reminder / complete_reminder / snooze_reminder 工具来操作；不要只口头答应，也不要用 cron_panel_*（那是系统定时任务）代替。只有用户明确要“定时任务 / 自动跑脚本 / 自动执行 AI”时才用 cron_panel_*；只有用户明确要求在对话里提醒且不需要进入提醒日历时才用内置 schedule_*。',
   '调用 set_reminder 时：title 写清要做的事；dueTime 优先传明确的本地时间 YYYY-MM-DD HH:mm（按当前日期和用户时区计算“明天/今晚/下周一”等，默认 Asia/Shanghai）；时间不明确先向用户确认；repeat 按频率设为 none/daily/weekly/monthly；创建后用返回的实际时间和 id 向用户确认，并说明已加入「智能提醒日历」。',
-  '“我有哪些提醒”用 list_reminders；取消用 cancel_reminder（先用 list_reminders 取 id）；推迟用 snooze_reminder；完成打勾用 complete_reminder。',
+  '“我有哪些提醒”用 list_reminders；修改标题/时间/备注/重复/推送等用 update_reminder（先用 list_reminders 取 id，不要取消重建）；取消用 cancel_reminder；推迟用 snooze_reminder；完成打勾用 complete_reminder。',
 ].join('\n')
 
 function formatLocalDateTime(date: Date): string {
@@ -264,12 +265,97 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
     },
   }))
 
+  // 6. update_reminder 工具（原位修改，保留 ID）
+  const disposeUpdate = tools.register(defineTool({
+    name: 'update_reminder',
+    description: '更新 DSH「智能提醒日历」(dsh-smart-reminder) 中已有提醒的标题、时间、备注、重复周期或推送配置（先用 list_reminders 获取 ID）。仅修改传入字段，保留原 ID 与历史；时间必须是未来时间。',
+    parameters: {
+      id: { type: 'string', required: true, description: '要修改的提醒事项 ID（通过 list_reminders 获取）' },
+      title: { type: 'string', description: '新的提醒标题' },
+      dueTime: { type: 'string', description: '新的提醒时间：明确的本地时间 YYYY-MM-DD HH:mm，或 30分钟后 / 明早9点 等自然语言；必须晚于当前时间' },
+      description: { type: 'string', description: '新的备注 / 详情' },
+      repeat: { type: 'string', enum: ['none', 'daily', 'weekly', 'monthly'], description: '新的循环周期' },
+      pushPlatform: { type: 'string', enum: ['wecom-aibot', 'telegram', 'discord', 'email', 'none'], description: '新的推送渠道；none 表示清除推送' },
+      pushTarget: { type: 'string', description: '新的推送目标用户 / 群 / 邮箱；空字符串表示清除' },
+    },
+    output: {
+      schema: { type: 'string' },
+      render: (_args: unknown, value: unknown) => [{ type: 'text', text: String(value) }],
+    },
+    async execute(args: {
+      id: string
+      title?: string
+      dueTime?: string
+      description?: string
+      repeat?: 'none' | 'daily' | 'weekly' | 'monthly'
+      pushPlatform?: 'wecom-aibot' | 'telegram' | 'discord' | 'email' | 'none'
+      pushTarget?: string
+    }) {
+      const id = String(args.id || '').trim()
+      if (!id) return '错误：提醒事项 ID id 不能为空。'
+      const existing = store.getAll().find((item) => item.id === id)
+      if (existing === undefined) return `❌ 未找到 ID 为 ${id} 的提醒事项。`
+      const patch: Partial<ReminderItem> = {}
+      const fields: string[] = []
+      if (args.title !== undefined) {
+        const title = String(args.title).trim()
+        if (!title) return '错误：标题 title 不能为空。'
+        patch.title = title
+        fields.push('标题')
+      }
+      if (args.description !== undefined) {
+        patch.description = String(args.description)
+        fields.push('备注')
+      }
+      if (args.repeat !== undefined) {
+        if (!['none', 'daily', 'weekly', 'monthly'].includes(args.repeat)) return '错误：repeat 必须为 none / daily / weekly / monthly。'
+        patch.repeat = args.repeat
+        fields.push('重复周期')
+      }
+      if (args.pushPlatform !== undefined) {
+        if (!['wecom-aibot', 'telegram', 'discord', 'email', 'none'].includes(args.pushPlatform)) return '错误：pushPlatform 必须是 wecom-aibot / telegram / discord / email / none。'
+        if (args.pushPlatform === 'none') {
+          patch.pushPlatform = undefined
+          patch.pushTarget = undefined
+        } else {
+          patch.pushPlatform = args.pushPlatform
+        }
+        fields.push('推送渠道')
+      }
+      if (args.pushTarget !== undefined && args.pushPlatform !== 'none') {
+        patch.pushTarget = String(args.pushTarget).trim() || undefined
+        fields.push('推送目标')
+      }
+      if (args.dueTime !== undefined) {
+        const now = new Date()
+        const parsed = parseReminderDue(String(args.dueTime), now)
+        if (parsed === null) return '错误：无法识别提醒时间 dueTime。请用明确的本地时间 YYYY-MM-DD HH:mm，或 30分钟后 / 明早9点 等说法。'
+        if (parsed.dueAt <= now.getTime()) return '错误：提醒时间必须晚于当前时间，请重新给出未来的 dueTime。'
+        patch.dueAt = parsed.dueAt
+        patch.dueTimeStr = parsed.dueTimeStr
+        if (existing.status === 'completed') {
+          patch.status = 'pending'
+          patch.completedAt = undefined
+        }
+        fields.push('提醒时间')
+      }
+      if (fields.length === 0) return '错误：没有提供要修改的字段（title / dueTime / description / repeat / pushPlatform / pushTarget）。'
+      const updated = store.update(id, patch)
+      if (updated === null) return `❌ 未找到 ID 为 ${id} 的提醒事项。`
+      const extras = [`提醒时间：${updated.dueTimeStr}`]
+      if (updated.repeat !== undefined && updated.repeat !== 'none') extras.push(`循环：${updated.repeat}`)
+      if (updated.pushPlatform !== undefined) extras.push(`推送：${updated.pushPlatform}${updated.pushTarget ? ` (${updated.pushTarget})` : ''}`)
+      return `✏️ 已更新提醒「${updated.title}」（${fields.join('、')}），保留原 ID：${updated.id}\n- ${extras.join('\n- ')}`
+    },
+  }))
+
   return () => {
     disposeSet()
     disposeList()
     disposeCancel()
     disposeComplete()
     disposeSnooze()
+    disposeUpdate()
     for (const dispose of guidanceDisposers) {
       try { dispose() } catch {}
     }

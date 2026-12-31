@@ -2,6 +2,19 @@
 
 本文件记录 `dsh-smart-reminder` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [0.1.34] - 2026-12-31
+
+### Added
+
+- **AI 工具 `update_reminder`**：对已有提醒原位修改标题、时间、备注、重复周期、推送平台/目标，保留原 ID 与 `createdAt`，无需取消重建。`dueTime` 支持显式本地时间或自然语言（`30分钟后` / `明早9点` 等），无效或过去时间明确报错且不写入；已完成事项改到未来时间后自动恢复为 `pending` 并清除 `completedAt`；`pushPlatform: "none"` 清除推送渠道与目标；未提供任何字段时明确报错。
+- REMINDER_GUIDANCE、三语 README Agent 工具列表与说明同步为 6 个工具（增加“改期/改标题/改备注用 update_reminder，不要取消重建”指引）。
+- 测试 88 → 91：新增注册 6 工具与 schema、原位修改/保留 ID/清推送/已完成恢复待办、无效 ID/无字段/空标题/非法时间/过去时间/非法枚举拒绝；typecheck / build / 91 项测试通过。
+
+### Fixed
+
+- **智能提醒日历长列表无法用真实滚轮滚动**：DSH 0.4.0-rc.1 实测 18 条假提醒列表 `scrollHeight=1684 / clientHeight=404`，真实滚轮 `scrollTop` 保持 0（程序化设置 `scrollTop=300` 才生效），疑似 DSH 侧栏滚动交接吞掉 wheel 事件。给 `.dsh-rem-overlay` 根节点添加原生 `wheel` 监听并 `stopPropagation()`；复测真实滚轮 `scrollTop 0→1280(max)→0`，底层 `window.scrollY=0`，无未捕获异常；截图确认卡片滚动正常。
+- **DSH 0.4 界面实测**：隔离 DSH 0.4.0-rc.1 成功打开日历看板（18 条假提醒，6% 完成率），月份切换、筛选、卡片列表布局正常，无运行时异常。
+
 ## [0.1.32] - 2026-12-18
 
 ### Added

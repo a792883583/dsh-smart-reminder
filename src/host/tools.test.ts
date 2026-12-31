@@ -9,6 +9,7 @@ class FakeStore implements ReminderToolsStore {
   adds: Array<Parameters<ReminderToolsStore['add']>[0]> = []
   snoozed: Array<{ id: string; minutes: number }> = []
   deletedIds: string[] = []
+  updates: Array<{ id: string; patch: Partial<ReminderItem> }> = []
   private seq = 0
 
   getAll(): ReminderItem[] {
@@ -66,6 +67,16 @@ class FakeStore implements ReminderToolsStore {
     item.status = 'pending'
     item.snoozeCount = (item.snoozeCount || 0) + 1
     return { ...item }
+  }
+
+  update(id: string, patch: Partial<ReminderItem>): ReminderItem | null {
+    this.updates.push({ id, patch })
+    const index = this.items.findIndex((candidate) => candidate.id === id)
+    const item = this.items[index]
+    if (item === undefined) return null
+    const updated: ReminderItem = { ...item, ...patch }
+    this.items[index] = updated
+    return { ...updated }
   }
 }
 
@@ -130,7 +141,7 @@ async function runTool(
   return await Reflect.apply(definition.execute, definition, [args])
 }
 
-test('注册 5 个工具并暴露正确的参数 schema', (t) => {
+test('注册 6 个工具并暴露正确的参数 schema', (t) => {
   const harness = createToolHarness()
   t.after(harness.dispose)
 
@@ -140,6 +151,7 @@ test('注册 5 个工具并暴露正确的参数 schema', (t) => {
     'list_reminders',
     'set_reminder',
     'snooze_reminder',
+    'update_reminder',
   ])
 
   const setReminder = harness.definitions.get('set_reminder')
@@ -157,7 +169,7 @@ test('注册 5 个工具并暴露正确的参数 schema', (t) => {
   }
 
   harness.dispose()
-  assert.equal(harness.disposed.length, 5)
+  assert.equal(harness.disposed.length, 6)
   assert.equal(harness.definitions.size, 0)
 })
 
@@ -401,4 +413,68 @@ test('snooze_reminder 推迟分钟数、默认值与最小值夹取', async (t) 
     () => runTool(harness.definitions, 'snooze_reminder', { id: 'rem_1', minutes: '10' }),
     /invalid arguments/,
   )
+})
+
+test('update_reminder 原位修改字段、时间与推送并保留 ID', async (t) => {
+  const harness = createToolHarness()
+  t.after(harness.dispose)
+  harness.store.items = [makeReminder({ id: 'rem_1', title: '旧标题', description: '旧备注', repeat: 'none' })]
+
+  const text = await runTool(harness.definitions, 'update_reminder', {
+    id: 'rem_1',
+    title: ' 新标题 ',
+    dueTime: '2029-09-01 16:30',
+    description: '新备注',
+    repeat: 'weekly',
+    pushPlatform: 'telegram',
+    pushTarget: 'u1',
+  })
+  assert.match(text, /已更新提醒「新标题」/)
+  assert.match(text, /保留原 ID：rem_1/)
+  assert.match(text, /2029-09-01 16:30/)
+  assert.match(text, /循环：weekly/)
+  assert.match(text, /推送：telegram \(u1\)/)
+  assert.equal(harness.store.updates.length, 1)
+  assert.deepEqual(harness.store.updates[0]?.id, 'rem_1')
+  assert.equal(harness.store.updates[0]?.patch.title, '新标题')
+  assert.equal(harness.store.updates[0]?.patch.dueAt, new Date(2029, 8, 1, 16, 30).getTime())
+  assert.equal(harness.store.updates[0]?.patch.dueTimeStr, '2029-09-01 16:30')
+  assert.equal(harness.store.updates[0]?.patch.description, '新备注')
+  assert.equal(harness.store.updates[0]?.patch.repeat, 'weekly')
+  assert.equal(harness.store.updates[0]?.patch.pushPlatform, 'telegram')
+  assert.equal(harness.store.updates[0]?.patch.pushTarget, 'u1')
+  assert.equal(harness.store.items[0]?.id, 'rem_1')
+  assert.equal(harness.store.items[0]?.createdAt, 1)
+})
+
+test('update_reminder 支持清除推送并将已完成事项改到未来时间后恢复待办', async (t) => {
+  const harness = createToolHarness()
+  t.after(harness.dispose)
+  harness.store.items = [makeReminder({ id: 'done_1', status: 'completed', completedAt: 12345, pushPlatform: 'telegram', pushTarget: 'u1' })]
+
+  const text = await runTool(harness.definitions, 'update_reminder', { id: 'done_1', dueTime: '2029-09-02 10:00', pushPlatform: 'none' })
+  assert.match(text, /已更新提醒/)
+  assert.equal(harness.store.updates[0]?.patch.status, 'pending')
+  assert.equal(harness.store.updates[0]?.patch.completedAt, undefined)
+  assert.equal(harness.store.updates[0]?.patch.pushPlatform, undefined)
+  assert.equal(harness.store.updates[0]?.patch.pushTarget, undefined)
+  assert.equal(harness.store.items[0]?.status, 'pending')
+  assert.equal(harness.store.items[0]?.pushPlatform, undefined)
+  assert.equal(harness.store.items[0]?.dueTimeStr, '2029-09-02 10:00')
+})
+
+test('update_reminder 异常输入明确拒绝且不修改 store', async (t) => {
+  const harness = createToolHarness()
+  t.after(harness.dispose)
+  harness.store.items = [makeReminder({ id: 'rem_1', title: '保持原样' })]
+
+  assert.match(await runTool(harness.definitions, 'update_reminder', { id: 'none', title: '无' }), /未找到 ID 为 none/)
+  assert.match(await runTool(harness.definitions, 'update_reminder', { id: 'rem_1' }), /没有提供要修改的字段/)
+  assert.match(await runTool(harness.definitions, 'update_reminder', { id: 'rem_1', title: '   ' }), /标题 title 不能为空/)
+  assert.match(await runTool(harness.definitions, 'update_reminder', { id: 'rem_1', dueTime: '一个说不清的时间' }), /无法识别提醒时间/)
+  assert.match(await runTool(harness.definitions, 'update_reminder', { id: 'rem_1', dueTime: '2020-01-01 09:00' }), /必须晚于当前时间/)
+  assert.equal(harness.store.updates.length, 0)
+  assert.equal(harness.store.items[0]?.title, '保持原样')
+  await assert.rejects(() => runTool(harness.definitions, 'update_reminder', { id: 'rem_1', repeat: 'yearly' }), /invalid arguments/)
+  await assert.rejects(() => runTool(harness.definitions, 'update_reminder', {}), /invalid arguments/)
 })

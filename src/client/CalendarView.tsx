@@ -167,6 +167,15 @@ export function CalendarView(props: { api: ReminderApi; onClose: () => void }): 
 
   ensureAnimStyles()
 
+  // 弹窗根节点阻止 wheel 冒泡被 DSH 侧栏滚动交接逻辑吞掉，保证长提醒列表可用真实滚轮滚动。
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>('.dsh-rem-overlay')
+    if (el === null) return
+    const onWheel = (event: WheelEvent): void => { event.stopPropagation() }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+
   const [isDark, setIsDark] = useState(detectDshDarkTheme)
 
   useEffect(() => {
