@@ -2,6 +2,12 @@
 
 本文件记录 `dsh-smart-reminder` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [0.1.35] - 2026-12-31
+
+### Fixed
+
+- **GitHub Actions 冻结锁文件失败**：0.1.33 移除 `dsh-client-runtime` 后未同步 `pnpm-lock.yaml`，导致 `pnpm install --frozen-lockfile` 在 CI 失败（历史 0.1.33 同样受影响）。用 pnpm 10 重新生成锁文件，并以 `--frozen-lockfile --lockfile-only` 验证通过；运行时代码与 0.1.34 完全一致。
+
 ## [0.1.34] - 2026-12-31
 
 ### Added
