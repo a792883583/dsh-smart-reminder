@@ -1480,6 +1480,19 @@ export function CalendarView(props: { api: ReminderApi; onClose: () => void }): 
                 ),
               ),
 
+              // 系统通知开关（与 AI update_reminder 的 notifySystem 字段同源）
+              createElement(
+                'label',
+                { style: { display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: theme.textSecondary, cursor: 'pointer', userSelect: 'none' } },
+                createElement('input', {
+                  type: 'checkbox',
+                  checked: editingItem.notifySystem,
+                  onChange: (e: any) => setEditingItem({ ...editingItem, notifySystem: e.target.checked }),
+                  style: { width: '15px', height: '15px', accentColor: '#2563eb', cursor: 'pointer' },
+                }),
+                t('form.notifySystem', lang),
+              ),
+
               // 详细备注
               createElement(
                 'div',

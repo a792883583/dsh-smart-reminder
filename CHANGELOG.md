@@ -2,6 +2,16 @@
 
 本文件记录 `dsh-smart-reminder` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [0.1.36] - 2027-01-01
+
+### Added
+
+- **AI 可完整设定优先级与系统通知**：`set_reminder` 新增可选 `priority`（high / medium / low，默认 medium）与 `notifySystem`（boolean，默认 true），写进 store 并在返回中明确显示；`update_reminder` 同样支持原位修改 `priority` / `notifySystem`（含校验；非法枚举/类型由 schema 拒绝），导出结果仍然保留原 ID。
+- REMINDER_GUIDANCE 与三语 README 的 `set_reminder` / `update_reminder` 签名、参数说明同步；系统提示明确可设置优先级与系统弹窗开关。
+- 测试 91 → 92：验证 `priority`/`notifySystem` 的创建与更新、默认值 medium/true、输出文本，以及非法 priority / notifySystem 的类型/枚举拒绝；typecheck / build / 92 项测试通过。
+- **编辑表单显式展示系统弹窗开关**：新增「系统弹窗通知」复选框（三语标签），与 `notifySystem` 字段双向绑定，保存时随表单提交；此前该字段始终隐藏且无法在 UI 中修改。
+- **DSH 0.4.0-rc.1 实测**：隔离环境使用 18 条优先级交错的假提醒，卡片左边框按 high 红 / medium 蓝 / low 绿正确显示；编辑第 2 条（`notifySystem=false`）时复选框为未勾选，点击后切换为已勾选；长列表真实滚轮 `scrollTop 0→1200→0`（max 1280）正常，`window.scrollY=0`、无未捕获异常。
+
 ## [0.1.35] - 2026-12-31
 
 ### Fixed

@@ -26,8 +26,8 @@ export const REMINDER_GUIDANCE = [
   '## dsh-smart-reminder（「智能提醒日历」插件）',
   '用户说“提醒我…”“到点叫我”“别让我忘了…”“明早/今晚/每天…提醒我…”“查看/取消/推迟提醒”“提醒做完了”时，提醒应创建在 dsh-smart-reminder 的「智能提醒日历」中（侧边栏日历入口 / 智能提醒日历弹窗）。',
   '必须调用本插件注册的 set_reminder / list_reminders / update_reminder / cancel_reminder / complete_reminder / snooze_reminder 工具来操作；不要只口头答应，也不要用 cron_panel_*（那是系统定时任务）代替。只有用户明确要“定时任务 / 自动跑脚本 / 自动执行 AI”时才用 cron_panel_*；只有用户明确要求在对话里提醒且不需要进入提醒日历时才用内置 schedule_*。',
-  '调用 set_reminder 时：title 写清要做的事；dueTime 优先传明确的本地时间 YYYY-MM-DD HH:mm（按当前日期和用户时区计算“明天/今晚/下周一”等，默认 Asia/Shanghai）；时间不明确先向用户确认；repeat 按频率设为 none/daily/weekly/monthly；创建后用返回的实际时间和 id 向用户确认，并说明已加入「智能提醒日历」。',
-  '“我有哪些提醒”用 list_reminders；修改标题/时间/备注/重复/推送等用 update_reminder（先用 list_reminders 取 id，不要取消重建）；取消用 cancel_reminder；推迟用 snooze_reminder；完成打勾用 complete_reminder。',
+  '调用 set_reminder 时：title 写清要做的事；dueTime 优先传明确的本地时间 YYYY-MM-DD HH:mm（按当前日期和用户时区计算“明天/今晚/下周一”等，默认 Asia/Shanghai）；时间不明确先向用户确认；repeat 按频率设为 none/daily/weekly/monthly；priority 可设 high/medium/low（默认 medium）；notifySystem 控制系统弹窗（默认 true）；创建后用返回的实际时间和 id 向用户确认，并说明已加入「智能提醒日历」。',
+  '“我有哪些提醒”用 list_reminders；修改标题/时间/备注/优先级/系统通知/重复/推送等用 update_reminder（先用 list_reminders 取 id，不要取消重建）；取消用 cancel_reminder；推迟用 snooze_reminder；完成打勾用 complete_reminder。',
 ].join('\n')
 
 function formatLocalDateTime(date: Date): string {
@@ -86,6 +86,15 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
         required: true,
         description: '提醒事项标题/内容（如：去开研发周会、提交周报、看烤箱）',
       },
+      priority: {
+        type: 'string',
+        enum: ['high', 'medium', 'low'],
+        description: '重要程度：high 高优 / medium 普通（默认） / low 低优',
+      },
+      notifySystem: {
+        type: 'boolean',
+        description: '是否开启系统原生弹窗通知（默认 true）',
+      },
       dueTime: {
         type: 'string',
         required: true,
@@ -121,6 +130,8 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
       repeat?: 'none' | 'daily' | 'weekly' | 'monthly'
       pushPlatform?: 'wecom-aibot' | 'telegram' | 'discord' | 'email' | 'none'
       pushTarget?: string
+      priority?: 'high' | 'medium' | 'low'
+      notifySystem?: boolean
     }) {
       const title = String(args.title || '').trim()
       if (!title) return '错误：标题 title 不能为空'
@@ -144,10 +155,11 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
         repeat: args.repeat || 'none',
         pushPlatform: args.pushPlatform,
         pushTarget: args.pushTarget,
-        notifySystem: true,
+        priority: args.priority ?? 'medium',
+        notifySystem: args.notifySystem ?? true,
       })
 
-      return `⏰ 提醒已成功设定，已保存到「智能提醒日历」！\n- 事项：${item.title}\n- 提醒时间：${item.dueTimeStr}\n- 系统弹窗：开启\n${item.pushPlatform ? `- 推送渠道：${item.pushPlatform} (${item.pushTarget || '当前会话'})\n` : ''}${item.repeat !== 'none' ? `- 循环：${item.repeat}\n` : ''}- 提醒 ID: ${item.id}`
+      return `⏰ 提醒已成功设定，已保存到「智能提醒日历」！\n- 事项：${item.title}\n- 提醒时间：${item.dueTimeStr}\n- 优先级：${item.priority ?? 'medium'}\n- 系统弹窗：${item.notifySystem ? '开启' : '关闭'}\n${item.pushPlatform ? `- 推送渠道：${item.pushPlatform} (${item.pushTarget || '当前会话'})\n` : ''}${item.repeat !== 'none' ? `- 循环：${item.repeat}\n` : ''}- 提醒 ID: ${item.id}`
     },
   }))
 
@@ -268,12 +280,14 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
   // 6. update_reminder 工具（原位修改，保留 ID）
   const disposeUpdate = tools.register(defineTool({
     name: 'update_reminder',
-    description: '更新 DSH「智能提醒日历」(dsh-smart-reminder) 中已有提醒的标题、时间、备注、重复周期或推送配置（先用 list_reminders 获取 ID）。仅修改传入字段，保留原 ID 与历史；时间必须是未来时间。',
+    description: '更新 DSH「智能提醒日历」(dsh-smart-reminder) 中已有提醒的标题、时间、备注、优先级、系统通知、重复周期或推送配置（先用 list_reminders 获取 ID）。仅修改传入字段，保留原 ID 与历史；时间必须是未来时间。',
     parameters: {
       id: { type: 'string', required: true, description: '要修改的提醒事项 ID（通过 list_reminders 获取）' },
       title: { type: 'string', description: '新的提醒标题' },
       dueTime: { type: 'string', description: '新的提醒时间：明确的本地时间 YYYY-MM-DD HH:mm，或 30分钟后 / 明早9点 等自然语言；必须晚于当前时间' },
       description: { type: 'string', description: '新的备注 / 详情' },
+      priority: { type: 'string', enum: ['high', 'medium', 'low'], description: '新的重要程度：high 高优 / medium 普通 / low 低优' },
+      notifySystem: { type: 'boolean', description: '是否开启系统原生弹窗通知' },
       repeat: { type: 'string', enum: ['none', 'daily', 'weekly', 'monthly'], description: '新的循环周期' },
       pushPlatform: { type: 'string', enum: ['wecom-aibot', 'telegram', 'discord', 'email', 'none'], description: '新的推送渠道；none 表示清除推送' },
       pushTarget: { type: 'string', description: '新的推送目标用户 / 群 / 邮箱；空字符串表示清除' },
@@ -290,6 +304,8 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
       repeat?: 'none' | 'daily' | 'weekly' | 'monthly'
       pushPlatform?: 'wecom-aibot' | 'telegram' | 'discord' | 'email' | 'none'
       pushTarget?: string
+      priority?: 'high' | 'medium' | 'low'
+      notifySystem?: boolean
     }) {
       const id = String(args.id || '').trim()
       if (!id) return '错误：提醒事项 ID id 不能为空。'
@@ -306,6 +322,16 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
       if (args.description !== undefined) {
         patch.description = String(args.description)
         fields.push('备注')
+      }
+      if (args.priority !== undefined) {
+        if (!['high', 'medium', 'low'].includes(args.priority)) return '错误：priority 必须为 high / medium / low。'
+        patch.priority = args.priority
+        fields.push('优先级')
+      }
+      if (args.notifySystem !== undefined) {
+        if (typeof args.notifySystem !== 'boolean') return '错误：notifySystem 必须是布尔值。'
+        patch.notifySystem = args.notifySystem
+        fields.push('系统通知')
       }
       if (args.repeat !== undefined) {
         if (!['none', 'daily', 'weekly', 'monthly'].includes(args.repeat)) return '错误：repeat 必须为 none / daily / weekly / monthly。'
@@ -339,10 +365,12 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
         }
         fields.push('提醒时间')
       }
-      if (fields.length === 0) return '错误：没有提供要修改的字段（title / dueTime / description / repeat / pushPlatform / pushTarget）。'
+      if (fields.length === 0) return '错误：没有提供要修改的字段（title / dueTime / description / priority / notifySystem / repeat / pushPlatform / pushTarget）。'
       const updated = store.update(id, patch)
       if (updated === null) return `❌ 未找到 ID 为 ${id} 的提醒事项。`
       const extras = [`提醒时间：${updated.dueTimeStr}`]
+      extras.push(`优先级：${updated.priority ?? 'medium'}`)
+      extras.push(`系统通知：${updated.notifySystem ? '开启' : '关闭'}`)
       if (updated.repeat !== undefined && updated.repeat !== 'none') extras.push(`循环：${updated.repeat}`)
       if (updated.pushPlatform !== undefined) extras.push(`推送：${updated.pushPlatform}${updated.pushTarget ? ` (${updated.pushTarget})` : ''}`)
       return `✏️ 已更新提醒「${updated.title}」（${fields.join('、')}），保留原 ID：${updated.id}\n- ${extras.join('\n- ')}`

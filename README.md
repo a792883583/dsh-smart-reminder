@@ -54,9 +54,9 @@ DSH Web GUI 通用智能提醒、农历日历看板与待办清单助手插件�
 
 AI 已能直接管理本插件里的提醒：插件注册了 `set_reminder / list_reminders / update_reminder / cancel_reminder / complete_reminder / snooze_reminder` 六个工具，并在系统提示中加入「智能提醒日历」定位说明——当你说「提醒我…」「明早 9 点叫我」「看看我有哪些提醒」「把周会提醒取消/推迟/打勾」时，AI 会用这些工具写入「智能提醒日历」，而不是只口头答应或误建系统定时任务。
 
-- `set_reminder(title, dueTime, description?, repeat?, pushPlatform?, pushTarget?)`: 在「智能提醒日历」中设定提醒与周期循环。`dueTime` 推荐明确的本地时间 `YYYY-MM-DD HH:mm`（默认 Asia/Shanghai），也支持 `30分钟后`、`明早9点`、`下周三下午3点`、`tomorrow 3pm` 等中英西自然语言；无法识别或已经过去的时间会明确报错而不会乱建提醒。
+- `set_reminder(title, dueTime, description?, repeat?, pushPlatform?, pushTarget?, priority?, notifySystem?)`: 在「智能提醒日历」中设定提醒与周期循环；`priority` 可设 high/medium/low（默认 medium），`notifySystem` 控制系统弹窗（默认 true）。`dueTime` 推荐明确的本地时间 `YYYY-MM-DD HH:mm`（默认 Asia/Shanghai），也支持 `30分钟后`、`明早9点`、`下周三下午3点`、`tomorrow 3pm` 等中英西自然语言；无法识别或已经过去的时间会明确报错而不会乱建提醒。
 - `list_reminders(type?: "upcoming" | "history" | "all")`: 查询未来待触发与历史归档提醒（返回 ID 供后续操作）。
-- `update_reminder(id, title?, dueTime?, description?, repeat?, pushPlatform?, pushTarget?)`: 原位修改已有提醒，保留原 ID 与创建时间；只改传入字段，`dueTime` 支持显式本地时间或 `30分钟后` 等自然语言且必须为未来时间；`pushPlatform: "none"` 清除推送；已完成事项改到未来时间后自动恢复待办。
+- `update_reminder(id, title?, dueTime?, description?, repeat?, pushPlatform?, pushTarget?, priority?, notifySystem?)`: 原位修改已有提醒，保留原 ID 与创建时间；只改传入字段，`dueTime` 支持显式本地时间或 `30分钟后` 等自然语言且必须为未来时间；`pushPlatform: "none"` 清除推送；已完成事项改到未来时间后自动恢复待办；`priority` 可设 high/medium/low，`notifySystem` 可开/关系统弹窗。
 - `complete_reminder(id)`: 智能体执行后自动打勾完成或恢复。
 - `snooze_reminder(id, minutes?)`: 智能体根据对话推迟提醒。
 - `cancel_reminder(id)`: 撤销取消指定提醒。
@@ -69,7 +69,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` 先构建（含 `lib/types` 声明），再用 Node 内置 test runner 跑 91 个测试：quick-parser、农历 / 节假日、iCal、ReminderStore、routes（假 webServer + 假 notify）、6 个 Agent 工具、scheduler 到期 / 补发、client api 与 i18n、package exports + bundle 冒烟。测试用临时目录 + 固定 `TZ=Asia/Shanghai`，不读写真实提醒数据。CI：`.github/workflows/test.yml`。
+`npm test` 先构建（含 `lib/types` 声明），再用 Node 内置 test runner 跑 92 个测试：quick-parser、农历 / 节假日、iCal、ReminderStore、routes（假 webServer + 假 notify）、6 个 Agent 工具、scheduler 到期 / 补发、client api 与 i18n、package exports + bundle 冒烟。测试用临时目录 + 固定 `TZ=Asia/Shanghai`，不读写真实提醒数据。CI：`.github/workflows/test.yml`。
 
 
 ## 开源协议

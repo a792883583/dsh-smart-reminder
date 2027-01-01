@@ -52,9 +52,9 @@ Universal calendar reminder, lunar calendar dashboard, and to-do checklist plugi
 
 AI can manage reminders in this plugin directly. The plugin registers `set_reminder / list_reminders / update_reminder / cancel_reminder / complete_reminder / snooze_reminder` and adds a system-prompt section identifying 「智能提醒日历」: when you say “remind me…”, “call me tomorrow at 9”, “show my reminders” or “cancel/snooze/complete that reminder”, the model uses these tools to write into the Smart Reminder Calendar instead of only replying or creating a system cron task by mistake.
 
-- `set_reminder(title, dueTime, description?, repeat?, pushPlatform?, pushTarget?)`: Create a reminder or recurring series in the Smart Reminder Calendar. `dueTime` prefers an explicit local time `YYYY-MM-DD HH:mm` (default Asia/Shanghai) and also accepts natural phrases such as `30分钟后`, `明早9点`, `tomorrow 3pm`. Unparseable or past times return a clear error instead of silently creating a wrong reminder.
+- `set_reminder(title, dueTime, description?, repeat?, pushPlatform?, pushTarget?, priority?, notifySystem?)`: Create a reminder or recurring series in the Smart Reminder Calendar; `priority` is high/medium/low (default medium) and `notifySystem` controls the native system notification (default true). `dueTime` prefers an explicit local time `YYYY-MM-DD HH:mm` (default Asia/Shanghai) and also accepts natural phrases such as `30分钟后`, `明早9点`, `tomorrow 3pm`. Unparseable or past times return a clear error instead of silently creating a wrong reminder.
 - `list_reminders(type?: "upcoming" | "history" | "all")`: Query upcoming or archived reminders; returns IDs for follow-up actions.
-- `update_reminder(id, title?, dueTime?, description?, repeat?, pushPlatform?, pushTarget?)`: Edit an existing reminder in place while keeping its original ID and creation time; only supplied fields change. `dueTime` accepts an explicit local time or natural phrases such as `30分钟后` and must be in the future. `pushPlatform: "none"` clears push settings; changing a completed item to a future time reactivates it as pending.
+- `update_reminder(id, title?, dueTime?, description?, repeat?, pushPlatform?, pushTarget?, priority?, notifySystem?)`: Edit an existing reminder in place while keeping its original ID and creation time; only supplied fields change. `dueTime` accepts an explicit local time or natural phrases such as `30分钟后` and must be in the future. `pushPlatform: "none"` clears push settings; changing a completed item to a future time reactivates it as pending; `priority` accepts high/medium/low and `notifySystem` toggles native system notifications.
 - `complete_reminder(id)`: Mark tasks as completed or revert them.
 - `snooze_reminder(id, minutes?)`: Postpone reminders.
 - `cancel_reminder(id)`: Cancel and remove reminders.
@@ -67,7 +67,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` builds first (including the `lib/types` declarations), then runs 91 tests with Node's built-in test runner: quick-parser, lunar calendar / holidays, iCal, ReminderStore, routes (fake webServer + fake notify), the 6 agent tools, scheduler due / catch-up, client api and i18n, package exports + bundle smoke. Tests use a temp dir and a fixed `TZ=Asia/Shanghai`; real reminder data is never touched. CI: `.github/workflows/test.yml`.
+`npm test` builds first (including the `lib/types` declarations), then runs 92 tests with Node's built-in test runner: quick-parser, lunar calendar / holidays, iCal, ReminderStore, routes (fake webServer + fake notify), the 6 agent tools, scheduler due / catch-up, client api and i18n, package exports + bundle smoke. Tests use a temp dir and a fixed `TZ=Asia/Shanghai`; real reminder data is never touched. CI: `.github/workflows/test.yml`.
 
 
 ## License

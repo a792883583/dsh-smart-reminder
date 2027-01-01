@@ -119,6 +119,7 @@ const DICT: Record<string, Record<Lang, string>> = {
   'form.contentPlaceholder': { zh: '请输入提醒内容（如：下午研发开会、提交周报）', en: 'Enter reminder title (e.g., Team meeting, submit report)', es: 'Título del recordatorio (ej. Reunión de equipo, enviar informe)' },
   'form.timeLabel': { zh: '提醒时间（点选）', en: 'Due Time (Select)', es: 'Fecha y Hora (Seleccionar)' },
   'form.descLabel': { zh: '详细备注 / 链接 (可选)', en: 'Notes / Links (Optional)', es: 'Notas / Enlaces (Opcional)' },
+  'form.notifySystem': { zh: '系统弹窗通知', en: 'System notification', es: 'Notificación del sistema' },
   'form.descPlaceholder': { zh: '可填写附带的会议链接、文档或注意事项', en: 'Optional meeting links, docs, or notes', es: 'Enlaces de reunión opcionales, notas o documentos' },
 
   // 提示与说明

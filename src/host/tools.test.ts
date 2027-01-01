@@ -161,6 +161,8 @@ test('注册 6 个工具并暴露正确的参数 schema', (t) => {
   assert.match(params, /"required":\["title","dueTime"\]/)
   assert.match(params, /"enum":\["none","daily","weekly","monthly"\]/)
   assert.match(params, /"enum":\["wecom-aibot","telegram","discord","email","none"\]/)
+  assert.match(params, /"enum":\["high","medium","low"\]/)
+  assert.match(params, /"notifySystem":\{"type":"boolean"/)
   assert.deepEqual(setReminder.output.schema, { type: 'string' })
 
   for (const definition of harness.definitions.values()) {
@@ -477,4 +479,43 @@ test('update_reminder 异常输入明确拒绝且不修改 store', async (t) => 
   assert.equal(harness.store.items[0]?.title, '保持原样')
   await assert.rejects(() => runTool(harness.definitions, 'update_reminder', { id: 'rem_1', repeat: 'yearly' }), /invalid arguments/)
   await assert.rejects(() => runTool(harness.definitions, 'update_reminder', {}), /invalid arguments/)
+})
+
+test('priority 与 notifySystem 可在 set_reminder 设定并由 update_reminder 修改', async (t) => {
+  const harness = createToolHarness()
+  t.after(harness.dispose)
+
+  const created = await runTool(harness.definitions, 'set_reminder', {
+    title: '高优且静音',
+    dueTime: '2029-09-03 09:00',
+    priority: 'high',
+    notifySystem: false,
+  })
+  assert.match(created, /优先级：high/)
+  assert.match(created, /系统弹窗：关闭/)
+  assert.equal(harness.store.adds[0]?.priority, 'high')
+  assert.equal(harness.store.adds[0]?.notifySystem, false)
+  assert.equal(harness.store.items[0]?.priority, 'high')
+  assert.equal(harness.store.items[0]?.notifySystem, false)
+
+  const id = harness.store.items[0]?.id ?? ''
+  const updated = await runTool(harness.definitions, 'update_reminder', { id, priority: 'low', notifySystem: true })
+  assert.match(updated, /已更新提醒/)
+  assert.match(updated, /优先级：low/)
+  assert.match(updated, /系统通知：开启/)
+  assert.equal(harness.store.updates[0]?.patch.priority, 'low')
+  assert.equal(harness.store.updates[0]?.patch.notifySystem, true)
+  assert.equal(harness.store.items[0]?.priority, 'low')
+  assert.equal(harness.store.items[0]?.notifySystem, true)
+
+  const defaults = await runTool(harness.definitions, 'set_reminder', { title: '默认字段', dueTime: '2029-09-04 09:00' })
+  assert.match(defaults, /优先级：medium/)
+  assert.match(defaults, /系统弹窗：开启/)
+  assert.equal(harness.store.adds[1]?.priority, 'medium')
+  assert.equal(harness.store.adds[1]?.notifySystem, true)
+
+  await assert.rejects(() => runTool(harness.definitions, 'set_reminder', { title: 'x', dueTime: '2029-09-05 09:00', priority: 'urgent' }), /invalid arguments/)
+  await assert.rejects(() => runTool(harness.definitions, 'set_reminder', { title: 'x', dueTime: '2029-09-05 09:00', notifySystem: 'yes' }), /invalid arguments/)
+  await assert.rejects(() => runTool(harness.definitions, 'update_reminder', { id, priority: 'urgent' }), /invalid arguments/)
+  await assert.rejects(() => runTool(harness.definitions, 'update_reminder', { id, notifySystem: 'no' }), /invalid arguments/)
 })

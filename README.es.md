@@ -52,9 +52,9 @@ Plugin universal de recordatorios inteligentes, calendario lunar y lista de tare
 
 La IA ya puede gestionar los recordatorios de este plugin directamente. El plugin registra `set_reminder / list_reminders / update_reminder / cancel_reminder / complete_reminder / snooze_reminder` y añade al prompt del sistema una sección que identifica «智能提醒日历»: cuando dices «recuérdame…», «avísame mañana a las 9», «qué recordatorios tengo» o «cancela/aplaza/marca ese recordatorio», el modelo usa estas herramientas y escribe en el Smart Reminder Calendar en lugar de solo contestar o crear por error una tarea cron del sistema.
 
-- `set_reminder(title, dueTime, description?, repeat?, pushPlatform?, pushTarget?)`: Crear un recordatorio o serie recurrente en el Smart Reminder Calendar. `dueTime` prefiere una hora local explícita `YYYY-MM-DD HH:mm` (Asia/Shanghai por defecto) y también acepta frases naturales como `30分钟后`, `明早9点`, `tomorrow 3pm`. Si no se puede interpretar o ya pasó, devuelve un error claro en lugar de crear un aviso incorrecto.
+- `set_reminder(title, dueTime, description?, repeat?, pushPlatform?, pushTarget?, priority?, notifySystem?)`: Crear un recordatorio o serie recurrente en el Smart Reminder Calendar; `priority` admite high/medium/low (medium por defecto) y `notifySystem` controla la notificación nativa (true por defecto). `dueTime` prefiere una hora local explícita `YYYY-MM-DD HH:mm` (Asia/Shanghai por defecto) y también acepta frases naturales como `30分钟后`, `明早9点`, `tomorrow 3pm`. Si no se puede interpretar o ya pasó, devuelve un error claro en lugar de crear un aviso incorrecto.
 - `list_reminders(type?: "upcoming" | "history" | "all")`: Consulta recordatorios pendientes o archivados; devuelve sus ID.
-- `update_reminder(id, title?, dueTime?, description?, repeat?, pushPlatform?, pushTarget?)`: Edita un recordatorio existente conservando su ID y fecha de creación; solo cambia los campos indicados. `dueTime` acepta hora local explícita o frases naturales como `30分钟后` y debe ser futura. `pushPlatform: "none"` limpia el envío; cambiar un elemento completado a una hora futura lo reactiva como pendiente.
+- `update_reminder(id, title?, dueTime?, description?, repeat?, pushPlatform?, pushTarget?, priority?, notifySystem?)`: Edita un recordatorio existente conservando su ID y fecha de creación; solo cambia los campos indicados. `dueTime` acepta hora local explícita o frases naturales como `30分钟后` y debe ser futura. `pushPlatform: "none"` limpia el envío; cambiar un elemento completado a una hora futura lo reactiva como pendiente; `priority` admite high/medium/low y `notifySystem` activa o desactiva la notificación nativa.
 - `complete_reminder(id)`: Marcar tareas como realizadas o restaurarlas.
 - `snooze_reminder(id, minutes?)`: Posponer recordatorios.
 - `cancel_reminder(id)`: Cancelar y eliminar recordatorios.
@@ -67,7 +67,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` construye primero (incluidos los tipos en `lib/types`) y luego ejecuta 91 tests con el runner de Node: quick-parser, calendario lunar / festivos, iCal, ReminderStore, rutas (webServer y notify falsos), los 6 tools de agente, scheduler (vencimientos y recuperación), api/i18n del cliente, y smoke de package exports + bundles. Los tests usan un directorio temporal y fijan `TZ=Asia/Shanghai`; no tocan datos reales. CI: `.github/workflows/test.yml`.
+`npm test` construye primero (incluidos los tipos en `lib/types`) y luego ejecuta 92 tests con el runner de Node: quick-parser, calendario lunar / festivos, iCal, ReminderStore, rutas (webServer y notify falsos), los 6 tools de agente, scheduler (vencimientos y recuperación), api/i18n del cliente, y smoke de package exports + bundles. Los tests usan un directorio temporal y fijan `TZ=Asia/Shanghai`; no tocan datos reales. CI: `.github/workflows/test.yml`.
 
 
 ## Licencia
