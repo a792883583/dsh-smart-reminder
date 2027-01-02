@@ -35,17 +35,18 @@ DSH Web GUI 通用智能提醒、农历日历看板与待办清单助手插件�
    - 支持圆角复选框一键打勾完成与自动划线归档。
    - 顶部提供 `全部` / `待办` / `已完成` 快速胶囊筛选。
    - 🔍 即时关键词搜索，支持实时匹配标题与备注。
-7. **消息网关插件生态联动**：
+7. **日视图优先级排序**：当天待办按高优 → 普通 → 低优排列，同级按时间先后，已完成事项统一沉底，重要事项不再被靠前的普通任务压到列表下方。
+8. **消息网关插件生态联动**：
    - 自动检测并联动 [`dsh-message-gateway`](https://www.npmjs.com/package/dsh-message-gateway) 插件。
    - 支持一键配置 **企业微信 (WeCom)**、**Telegram**、**Discord** 或 **邮件** 协同推送，未安装时提供友好引导。
-8. **一键推迟（Snooze）与 5秒撤销（Undo）**：
+9. **一键推迟（Snooze）与 5秒撤销（Undo）**：
    - 事项卡片支持快捷一键 `+15m`、`+1h` 延后重新提醒。
    - 删除事项后底部提供 5 秒一键撤销（Undo），杜绝误触。
-9. **离线漏发补发（Catch-up）**：
+10. **离线漏发补发（Catch-up）**：
    - 电脑休眠/关机唤醒后**启动时立即**检测逾期并弹出汇总横幅，支持一键全部完成；补发过的条目不会再被轮询逐条重复通知。
-10. **标准 iCal (.ics) 日历导出**：
+11. **标准 iCal (.ics) 日历导出**：
     - 一键下载 `.ics` 文件，可直接双击导入 Apple 日历、Google Calendar 与 Outlook。
-11. **全键盘快捷键**：
+12. **全键盘快捷键**：
     - `Esc`：关闭看板或弹窗；
     - `Cmd/Ctrl + K`：呼出新建提醒；
     - `← / →`：快捷切换上月 / 下月。
@@ -55,7 +56,7 @@ DSH Web GUI 通用智能提醒、农历日历看板与待办清单助手插件�
 AI 已能直接管理本插件里的提醒：插件注册了 `set_reminder / list_reminders / update_reminder / cancel_reminder / complete_reminder / snooze_reminder` 六个工具，并在系统提示中加入「智能提醒日历」定位说明——当你说「提醒我…」「明早 9 点叫我」「看看我有哪些提醒」「把周会提醒取消/推迟/打勾」时，AI 会用这些工具写入「智能提醒日历」，而不是只口头答应或误建系统定时任务。
 
 - `set_reminder(title, dueTime, description?, repeat?, pushPlatform?, pushTarget?, priority?, notifySystem?)`: 在「智能提醒日历」中设定提醒与周期循环；`priority` 可设 high/medium/low（默认 medium），`notifySystem` 控制系统弹窗（默认 true）。`dueTime` 推荐明确的本地时间 `YYYY-MM-DD HH:mm`（默认 Asia/Shanghai），也支持 `30分钟后`、`明早9点`、`下周三下午3点`、`tomorrow 3pm` 等中英西自然语言；无法识别或已经过去的时间会明确报错而不会乱建提醒。
-- `list_reminders(type?: "upcoming" | "history" | "all")`: 查询未来待触发与历史归档提醒（返回 ID 供后续操作）。
+- `list_reminders(type?: "upcoming" | "history" | "all", priority?: "high" | "medium" | "low", sort?: "time" | "priority")`: 查询提醒（返回 ID 供后续操作）；可按优先级筛选，`sort: "priority"` 按高优→普通→低优（同级到期时间升序）排序。
 - `update_reminder(id, title?, dueTime?, description?, repeat?, pushPlatform?, pushTarget?, priority?, notifySystem?)`: 原位修改已有提醒，保留原 ID 与创建时间；只改传入字段，`dueTime` 支持显式本地时间或 `30分钟后` 等自然语言且必须为未来时间；`pushPlatform: "none"` 清除推送；已完成事项改到未来时间后自动恢复待办；`priority` 可设 high/medium/low，`notifySystem` 可开/关系统弹窗。
 - `complete_reminder(id)`: 智能体执行后自动打勾完成或恢复。
 - `snooze_reminder(id, minutes?)`: 智能体根据对话推迟提醒。
@@ -69,7 +70,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` 先构建（含 `lib/types` 声明），再用 Node 内置 test runner 跑 92 个测试：quick-parser、农历 / 节假日、iCal、ReminderStore、routes（假 webServer + 假 notify）、6 个 Agent 工具、scheduler 到期 / 补发、client api 与 i18n、package exports + bundle 冒烟。测试用临时目录 + 固定 `TZ=Asia/Shanghai`，不读写真实提醒数据。CI：`.github/workflows/test.yml`。
+`npm test` 先构建（含 `lib/types` 声明），再用 Node 内置 test runner 跑 93 个测试：quick-parser、农历 / 节假日、iCal、ReminderStore、routes（假 webServer + 假 notify）、6 个 Agent 工具、scheduler 到期 / 补发、client api 与 i18n、package exports + bundle 冒烟。测试用临时目录 + 固定 `TZ=Asia/Shanghai`，不读写真实提醒数据。CI：`.github/workflows/test.yml`。
 
 
 ## 开源协议

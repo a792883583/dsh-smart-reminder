@@ -33,17 +33,18 @@ Universal calendar reminder, lunar calendar dashboard, and to-do checklist plugi
 6. **Interactive Checklist & Status Filtering**:
    - Checkbox completion with animated strikethrough.
    - Quick status capsules (`All` / `Pending` / `Completed`) and instant search query filter.
-7. **Message Gateway Ecosystem Integration**:
+7. **Priority-first day view**: today's pending reminders are ordered high → medium → low, ties by due time, with completed items grouped at the bottom.
+8. **Message Gateway Ecosystem Integration**:
    - Seamlessly detects and links with [`dsh-message-gateway`](https://www.npmjs.com/package/dsh-message-gateway) to push notifications to **WeCom AI Bot**, **Telegram**, **Discord**, or **Email**.
    - 🔴 High (Urgent) / 🟡 Medium / 🟢 Low priority color indicators.
-8. **One-Click Snooze & 5-Second Undo**:
+9. **One-Click Snooze & 5-Second Undo**:
    - Postpone tasks by `+15m` or `+1h` with one tap.
    - Deletion includes a 5-second Undo toast to prevent accidental actions.
-9. **Offline Missed Reminder Catch-up**:
+10. **Offline Missed Reminder Catch-up**:
    - Detects overdue tasks **immediately at startup** after sleep or shutdown, presents a catch-up banner with one-click "complete all"; caught-up items are not notified again individually.
-10. **RFC 5545 iCal (.ics) Calendar Export**:
+11. **RFC 5545 iCal (.ics) Calendar Export**:
     - Export standard `.ics` calendar files directly compatible with Apple Calendar, Google Calendar, and Outlook.
-11. **Full Keyboard Navigation**:
+12. **Full Keyboard Navigation**:
     - `Esc`: Close modal or overlay;
     - `Cmd/Ctrl + K`: Quickly open new reminder dialog;
     - `← / →`: Switch between months.
@@ -53,7 +54,7 @@ Universal calendar reminder, lunar calendar dashboard, and to-do checklist plugi
 AI can manage reminders in this plugin directly. The plugin registers `set_reminder / list_reminders / update_reminder / cancel_reminder / complete_reminder / snooze_reminder` and adds a system-prompt section identifying 「智能提醒日历」: when you say “remind me…”, “call me tomorrow at 9”, “show my reminders” or “cancel/snooze/complete that reminder”, the model uses these tools to write into the Smart Reminder Calendar instead of only replying or creating a system cron task by mistake.
 
 - `set_reminder(title, dueTime, description?, repeat?, pushPlatform?, pushTarget?, priority?, notifySystem?)`: Create a reminder or recurring series in the Smart Reminder Calendar; `priority` is high/medium/low (default medium) and `notifySystem` controls the native system notification (default true). `dueTime` prefers an explicit local time `YYYY-MM-DD HH:mm` (default Asia/Shanghai) and also accepts natural phrases such as `30分钟后`, `明早9点`, `tomorrow 3pm`. Unparseable or past times return a clear error instead of silently creating a wrong reminder.
-- `list_reminders(type?: "upcoming" | "history" | "all")`: Query upcoming or archived reminders; returns IDs for follow-up actions.
+- `list_reminders(type?: "upcoming" | "history" | "all", priority?: "high" | "medium" | "low", sort?: "time" | "priority")`: Query reminders and return IDs for follow-up actions; filter by priority, and `sort: "priority"` orders high → medium → low with due time ascending inside each level.
 - `update_reminder(id, title?, dueTime?, description?, repeat?, pushPlatform?, pushTarget?, priority?, notifySystem?)`: Edit an existing reminder in place while keeping its original ID and creation time; only supplied fields change. `dueTime` accepts an explicit local time or natural phrases such as `30分钟后` and must be in the future. `pushPlatform: "none"` clears push settings; changing a completed item to a future time reactivates it as pending; `priority` accepts high/medium/low and `notifySystem` toggles native system notifications.
 - `complete_reminder(id)`: Mark tasks as completed or revert them.
 - `snooze_reminder(id, minutes?)`: Postpone reminders.
@@ -67,7 +68,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` builds first (including the `lib/types` declarations), then runs 92 tests with Node's built-in test runner: quick-parser, lunar calendar / holidays, iCal, ReminderStore, routes (fake webServer + fake notify), the 6 agent tools, scheduler due / catch-up, client api and i18n, package exports + bundle smoke. Tests use a temp dir and a fixed `TZ=Asia/Shanghai`; real reminder data is never touched. CI: `.github/workflows/test.yml`.
+`npm test` builds first (including the `lib/types` declarations), then runs 93 tests with Node's built-in test runner: quick-parser, lunar calendar / holidays, iCal, ReminderStore, routes (fake webServer + fake notify), the 6 agent tools, scheduler due / catch-up, client api and i18n, package exports + bundle smoke. Tests use a temp dir and a fixed `TZ=Asia/Shanghai`; real reminder data is never touched. CI: `.github/workflows/test.yml`.
 
 
 ## License

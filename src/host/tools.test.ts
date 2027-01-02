@@ -519,3 +519,34 @@ test('priority 与 notifySystem 可在 set_reminder 设定并由 update_reminder
   await assert.rejects(() => runTool(harness.definitions, 'update_reminder', { id, priority: 'urgent' }), /invalid arguments/)
   await assert.rejects(() => runTool(harness.definitions, 'update_reminder', { id, notifySystem: 'no' }), /invalid arguments/)
 })
+
+test('list_reminders 支持 priority 过滤与 sort=priority 排序', async (t) => {
+  const harness = createToolHarness()
+  t.after(harness.dispose)
+  harness.store.items = [
+    makeReminder({ id: 'low', title: '低优', priority: 'low', status: 'pending', dueAt: 100, dueTimeStr: '2027-01-15 08:00' }),
+    makeReminder({ id: 'high-late', title: '高优较晚', priority: 'high', status: 'pending', dueAt: 300, dueTimeStr: '2027-01-15 10:00' }),
+    makeReminder({ id: 'medium', title: '普通', priority: 'medium', status: 'pending', dueAt: 200, dueTimeStr: '2027-01-15 09:00' }),
+    makeReminder({ id: 'high-early', title: '高优较早', priority: 'high', status: 'pending', dueAt: 150, dueTimeStr: '2027-01-15 08:30' }),
+    makeReminder({ id: 'done-high', title: '已完成高优', priority: 'high', status: 'done', dueAt: 120, dueTimeStr: '2027-01-15 08:10' }),
+    makeReminder({ id: 'default-priority', title: '未设优先级', status: 'pending', dueAt: 250, dueTimeStr: '2027-01-15 09:30' }),
+  ]
+
+  const sorted = await runTool(harness.definitions, 'list_reminders', { sort: 'priority' })
+  assert.match(sorted, /upcoming，共 5 条/)
+  const order = ['高优较早', '高优较晚', '普通', '未设优先级', '低优']
+  for (let i = 0; i < order.length - 1; i += 1) {
+    assert.ok(sorted.indexOf(order[i] ?? '') < sorted.indexOf(order[i + 1] ?? ''), `${order[i]} before ${order[i + 1]}`)
+  }
+  assert.equal(sorted.includes('已完成高优'), false)
+
+  const highs = await runTool(harness.definitions, 'list_reminders', { type: 'all', priority: 'high', sort: 'priority' })
+  assert.match(highs, /all，共 3 条/)
+  assert.ok(highs.indexOf('已完成高优') < highs.indexOf('高优较早'))
+  assert.ok(highs.indexOf('高优较早') < highs.indexOf('高优较晚'))
+  assert.equal(highs.includes('普通'), false)
+  assert.equal(highs.includes('低优'), false)
+
+  await assert.rejects(() => runTool(harness.definitions, 'list_reminders', { priority: 'urgent' }), /invalid arguments/)
+  await assert.rejects(() => runTool(harness.definitions, 'list_reminders', { sort: 'random' }), /invalid arguments/)
+})

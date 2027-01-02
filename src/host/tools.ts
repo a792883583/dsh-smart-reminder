@@ -27,8 +27,11 @@ export const REMINDER_GUIDANCE = [
   '用户说“提醒我…”“到点叫我”“别让我忘了…”“明早/今晚/每天…提醒我…”“查看/取消/推迟提醒”“提醒做完了”时，提醒应创建在 dsh-smart-reminder 的「智能提醒日历」中（侧边栏日历入口 / 智能提醒日历弹窗）。',
   '必须调用本插件注册的 set_reminder / list_reminders / update_reminder / cancel_reminder / complete_reminder / snooze_reminder 工具来操作；不要只口头答应，也不要用 cron_panel_*（那是系统定时任务）代替。只有用户明确要“定时任务 / 自动跑脚本 / 自动执行 AI”时才用 cron_panel_*；只有用户明确要求在对话里提醒且不需要进入提醒日历时才用内置 schedule_*。',
   '调用 set_reminder 时：title 写清要做的事；dueTime 优先传明确的本地时间 YYYY-MM-DD HH:mm（按当前日期和用户时区计算“明天/今晚/下周一”等，默认 Asia/Shanghai）；时间不明确先向用户确认；repeat 按频率设为 none/daily/weekly/monthly；priority 可设 high/medium/low（默认 medium）；notifySystem 控制系统弹窗（默认 true）；创建后用返回的实际时间和 id 向用户确认，并说明已加入「智能提醒日历」。',
-  '“我有哪些提醒”用 list_reminders；修改标题/时间/备注/优先级/系统通知/重复/推送等用 update_reminder（先用 list_reminders 取 id，不要取消重建）；取消用 cancel_reminder；推迟用 snooze_reminder；完成打勾用 complete_reminder。',
+  '“我有哪些提醒”用 list_reminders（可按 type 过滤，priority 可筛高/中/低，sort=priority 让高优先显示）；修改标题/时间/备注/优先级/系统通知/重复/推送等用 update_reminder（先用 list_reminders 取 id，不要取消重建）；取消用 cancel_reminder；推迟用 snooze_reminder；完成打勾用 complete_reminder。',
 ].join('\n')
+
+const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 }
+const priorityRank = (item: ReminderItem): number => PRIORITY_RANK[item.priority ?? 'medium'] ?? 1
 
 function formatLocalDateTime(date: Date): string {
   const pad = (n: number): string => String(n).padStart(2, '0')
@@ -173,12 +176,22 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
         enum: ['upcoming', 'history', 'all'],
         description: '查询类型：upcoming（未来待触发，默认）| history（历史已提醒）| all（全部）',
       },
+      priority: {
+        type: 'string',
+        enum: ['high', 'medium', 'low'],
+        description: '可选：只返回指定优先级的提醒',
+      },
+      sort: {
+        type: 'string',
+        enum: ['time', 'priority'],
+        description: '排序方式：time（默认，按到期时间）| priority（高优→普通→低优，同级按到期时间）',
+      },
     },
     output: {
       schema: { type: 'string' },
       render: (_args: unknown, value: unknown) => [{ type: 'text', text: String(value) }],
     },
-    async execute(args: { type?: 'upcoming' | 'history' | 'all' }) {
+    async execute(args: { type?: 'upcoming' | 'history' | 'all'; priority?: 'high' | 'medium' | 'low'; sort?: 'time' | 'priority' }) {
       const type = args.type || 'upcoming'
       const all = store.getAll()
       let filtered = all
@@ -186,6 +199,14 @@ export function registerReminderTools(ctx: ReminderToolDeps, store: ReminderTool
         filtered = all.filter((i) => i.status === 'pending').sort((a, b) => a.dueAt - b.dueAt)
       } else if (type === 'history') {
         filtered = all.filter((i) => i.status === 'done' || i.status === 'canceled').sort((a, b) => b.dueAt - a.dueAt)
+      }
+      if (args.priority !== undefined) {
+        if (!['high', 'medium', 'low'].includes(args.priority)) return '错误：priority 必须是 high / medium / low。'
+        filtered = filtered.filter((i) => (i.priority ?? 'medium') === args.priority)
+      }
+      if (args.sort !== undefined) {
+        if (args.sort !== 'time' && args.sort !== 'priority') return '错误：sort 必须是 time / priority。'
+        if (args.sort === 'priority') filtered = [...filtered].sort((a, b) => priorityRank(a) - priorityRank(b) || a.dueAt - b.dueAt)
       }
 
       if (filtered.length === 0) {

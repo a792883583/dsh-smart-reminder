@@ -343,6 +343,12 @@ export function CalendarView(props: { api: ReminderApi; onClose: () => void }): 
         return i.title.toLowerCase().includes(q) || (i.description && i.description.toLowerCase().includes(q))
       }
       return true
+    }).sort((a, b) => {
+      const doneDiff = (a.status === 'completed' ? 1 : 0) - (b.status === 'completed' ? 1 : 0)
+      if (doneDiff !== 0) return doneDiff
+      const ranks: Record<string, number> = { high: 0, medium: 1, low: 2 }
+      const priorityDiff = (ranks[a.priority ?? 'medium'] ?? 1) - (ranks[b.priority ?? 'medium'] ?? 1)
+      return priorityDiff !== 0 ? priorityDiff : a.dueAt - b.dueAt
     })
   }, [items, selectedDate, statusFilter, searchQuery])
 

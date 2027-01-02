@@ -33,17 +33,18 @@ Plugin universal de recordatorios inteligentes, calendario lunar y lista de tare
 6. **Lista de Tareas Interactivas y Filtros**:
    - Casillas de verificación con tachado automático de completado.
    - Filtros rápidos (`Todos` / `Pendientes` / `Completados`) y buscador instantáneo de texto.
-7. **Integración con Message Gateway**:
+7. **Vista diaria con prioridad primero**: los recordatorios pendientes del día se ordenan alta → media → baja, con desempate por hora y los completados agrupados al final.
+8. **Integración con Message Gateway**:
    - Detección y enlace automático con [`dsh-message-gateway`](https://www.npmjs.com/package/dsh-message-gateway) para enviar notificaciones a **WeCom AI Bot**, **Telegram**, **Discord** o **Email**.
    - Indicadores de prioridad: 🔴 Alta (Urgente) / 🟡 Media / 🟢 Baja.
-8. **Pospuesto Rápido (Snooze) y Deshacer (Undo)**:
+9. **Pospuesto Rápido (Snooze) y Deshacer (Undo)**:
    - Botones rápidos `+15m` y `+1h` para posponer avisos.
    - Deshacer en 5 segundos tras eliminar un recordatorio para evitar pérdidas accidentales.
-9. **Recuperación de Recordatorios Perdidos (Catch-up)**:
+10. **Recuperación de Recordatorios Perdidos (Catch-up)**:
    - Detecta los recordatorios vencidos **inmediatamente al arrancar** tras reposo o apagado, con banner de recuperación y «completar todos» en un clic; los elementos recuperados ya no se notifican de nuevo uno por uno.
-10. **Exportación Estándar iCal (.ics)**:
+11. **Exportación Estándar iCal (.ics)**:
     - Descarga en formato `.ics` compatible directamente con Apple Calendar, Google Calendar y Outlook.
-11. **Atajos de Teclado**:
+12. **Atajos de Teclado**:
     - `Esc`: Cerrar panel o ventana modal;
     - `Cmd/Ctrl + K`: Abrir formulario para nuevo recordatorio;
     - `← / →`: Navegar entre meses.
@@ -53,7 +54,7 @@ Plugin universal de recordatorios inteligentes, calendario lunar y lista de tare
 La IA ya puede gestionar los recordatorios de este plugin directamente. El plugin registra `set_reminder / list_reminders / update_reminder / cancel_reminder / complete_reminder / snooze_reminder` y añade al prompt del sistema una sección que identifica «智能提醒日历»: cuando dices «recuérdame…», «avísame mañana a las 9», «qué recordatorios tengo» o «cancela/aplaza/marca ese recordatorio», el modelo usa estas herramientas y escribe en el Smart Reminder Calendar en lugar de solo contestar o crear por error una tarea cron del sistema.
 
 - `set_reminder(title, dueTime, description?, repeat?, pushPlatform?, pushTarget?, priority?, notifySystem?)`: Crear un recordatorio o serie recurrente en el Smart Reminder Calendar; `priority` admite high/medium/low (medium por defecto) y `notifySystem` controla la notificación nativa (true por defecto). `dueTime` prefiere una hora local explícita `YYYY-MM-DD HH:mm` (Asia/Shanghai por defecto) y también acepta frases naturales como `30分钟后`, `明早9点`, `tomorrow 3pm`. Si no se puede interpretar o ya pasó, devuelve un error claro en lugar de crear un aviso incorrecto.
-- `list_reminders(type?: "upcoming" | "history" | "all")`: Consulta recordatorios pendientes o archivados; devuelve sus ID.
+- `list_reminders(type?: "upcoming" | "history" | "all", priority?: "high" | "medium" | "low", sort?: "time" | "priority")`: Consulta recordatorios y devuelve sus ID; filtra por prioridad, y `sort: "priority"` ordena alta → media → baja con la hora ascendente dentro de cada nivel.
 - `update_reminder(id, title?, dueTime?, description?, repeat?, pushPlatform?, pushTarget?, priority?, notifySystem?)`: Edita un recordatorio existente conservando su ID y fecha de creación; solo cambia los campos indicados. `dueTime` acepta hora local explícita o frases naturales como `30分钟后` y debe ser futura. `pushPlatform: "none"` limpia el envío; cambiar un elemento completado a una hora futura lo reactiva como pendiente; `priority` admite high/medium/low y `notifySystem` activa o desactiva la notificación nativa.
 - `complete_reminder(id)`: Marcar tareas como realizadas o restaurarlas.
 - `snooze_reminder(id, minutes?)`: Posponer recordatorios.
@@ -67,7 +68,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` construye primero (incluidos los tipos en `lib/types`) y luego ejecuta 92 tests con el runner de Node: quick-parser, calendario lunar / festivos, iCal, ReminderStore, rutas (webServer y notify falsos), los 6 tools de agente, scheduler (vencimientos y recuperación), api/i18n del cliente, y smoke de package exports + bundles. Los tests usan un directorio temporal y fijan `TZ=Asia/Shanghai`; no tocan datos reales. CI: `.github/workflows/test.yml`.
+`npm test` construye primero (incluidos los tipos en `lib/types`) y luego ejecuta 93 tests con el runner de Node: quick-parser, calendario lunar / festivos, iCal, ReminderStore, rutas (webServer y notify falsos), los 6 tools de agente, scheduler (vencimientos y recuperación), api/i18n del cliente, y smoke de package exports + bundles. Los tests usan un directorio temporal y fijan `TZ=Asia/Shanghai`; no tocan datos reales. CI: `.github/workflows/test.yml`.
 
 
 ## Licencia

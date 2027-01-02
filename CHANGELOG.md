@@ -2,6 +2,13 @@
 
 本文件记录 `dsh-smart-reminder` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [0.1.37] - 2027-01-02
+
+### Added
+
+- **`list_reminders` 支持优先级筛选与排序**：新增可选 `priority`（high/medium/low 过滤）与 `sort`（time 默认 / priority 高优→普通→低优，同级按到期时间升序）。`all` / `upcoming` / `history` 均可筛选；筛选与排序在现有最多 20 条输出前生效。
+- **日历日视图高优置顶**：当天事项排序改为 pending 高优→普通→低优→同级时间升序，已完成事项统一沉底；搜索与状态过滤仍保留。
+- 三语 README、Agent 工具列表与 guidance 同步；测试 92 → 93：覆盖优先级过滤、priority 排序顺序、默认未设优先级按 medium、已完成过滤/沉底、非法 priority/sort 枚举拒绝；typecheck / build / 93 项测试通过。
 ## [0.1.36] - 2027-01-01
 
 ### Added
